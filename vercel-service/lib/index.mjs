@@ -3,6 +3,8 @@ import { pack } from "./pack.mjs";
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
 });
+const sixtyReady = env => Boolean(env.SIXTYDB_API_KEY && env.SIXTYDB_FREE_ONLY === "true");
+const validSixty = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(id);
 const backupReady = env => Boolean(env.MURF_API_KEY && env.MURF_FREE_TRIAL_ONLY === "true");
 const validVoice = id => /^cln_[A-Za-z0-9_-]{1,120}$/.test(id || "");
 const validRequest = id => /^[A-Za-z0-9_-]{1,160}$/.test(id || "");
@@ -17,9 +19,9 @@ function traced(response, trace) {
   headers.set("X-Voice-Route", encodeURIComponent(JSON.stringify(trace)));
   return new Response(response.body, { status: response.status, headers });
 }
-function audioResponse(upstream, provider, trace) {
+function audioResponse(upstream, provider, trace, fallbackType = "audio/wav") {
   return traced(new Response(upstream.body, { headers: {
-    "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Voice-Provider": provider
+    "Content-Type": upstream.headers.get("Content-Type") || fallbackType, "Cache-Control": "no-store", "X-Voice-Provider": provider
   } }), trace);
 }
 function outcome(status) {
@@ -36,7 +38,7 @@ function retrySeconds(response) {
 async function route(request, env, fetcher) {
   const url = new URL(request.url);
   if (url.pathname === "/api/status" && request.method === "GET")
-    return json({ fish: Boolean(env.FISH_API_KEY), murf: backupReady(env) });
+    return json({ fish: Boolean(env.FISH_API_KEY), sixty: sixtyReady(env), murf: backupReady(env) });
   if (url.pathname === "/api/fish/status" && request.method === "GET") {
     if (!env.FISH_API_KEY) return json({ error: "Fish Audio is not configured." }, 503);
     const id = url.searchParams.get("id");
@@ -122,9 +124,11 @@ async function route(request, env, fetcher) {
   if (form.get("consent") !== "true") return json({ error: "Voice consent is required." }, 400);
   const audio = form.get("audio");
   const fishVoiceId = String(form.get("fishVoiceId") || "");
+  const sixtyId = String(form.get("sixtyVoiceId") || "");
+  const allowSixty = form.get("allowSixty") === "true" && sixtyReady(env) && validSixty(sixtyId);
   const allowBackup = form.get("allowFallback") === "true" && backupReady(env) && validVoice(form.get("murfVoiceId"));
   const createStatus = Number(form.get("fishCreateStatus") || 0);
-  const backupOnly = allowBackup && form.get("backupOnly") === "true" &&
+  const backupOnly = (allowBackup || allowSixty) && form.get("backupOnly") === "true" &&
     [-1, 0, 402, 403, 429, 500, 502, 503, 504].includes(createStatus);
   if (fishVoiceId && !validFishVoice(fishVoiceId)) return json({ error: "Invalid saved voice ID." }, 400);
   if (!backupOnly && !fishVoiceId && (!audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 8 * 1024 * 1024))
@@ -156,7 +160,7 @@ async function route(request, env, fetcher) {
   if (backupOnly) {
     trace.push({ provider: "fish", outcome: createStatus === -1 ? "no_voice" : createStatus === 403 ? "clone_denied" : outcome(createStatus), status: Math.max(0, createStatus) });
     retryable = true;
-  } else if (allowBackup && form.get("skipFish") === "true") {
+  } else if ((allowBackup || allowSixty) && form.get("skipFish") === "true") {
     trace.push({ provider: "fish", outcome: "cooldown", status: 0 });
     retryable = true;
   } else try {
@@ -177,7 +181,24 @@ async function route(request, env, fetcher) {
     trace.push({ provider: "fish", outcome: "unavailable", status: 0 });
     retryable = true;
   }
+  if (retryable && allowSixty && form.get("skipSixty") !== "true") {
+    try {
+      const res = await fetcher("https://api.60db.ai/tts-synthesize", {
+        method: "POST", headers: { Authorization: "Bearer " + env.SIXTYDB_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice_id: sixtyId }), signal: AbortSignal.timeout(90000)
+      });
+      const result = res.ok ? "success" : outcome(res.status);
+      trace.push({ provider: "sixty", outcome: result, status: res.status, retryAfter: retrySeconds(res) });
+      if (res.ok) return audioResponse(res, "60dB backup", trace, "audio/mpeg");
+    } catch {
+      trace.push({ provider: "sixty", outcome: "unavailable", status: 0 });
+    }
+  }
   if (!allowBackup || !retryable) {
+    if (trace.some(t => t.provider === "sixty")) {
+      const last = trace[trace.length - 1];
+      return traced(json({ error: "60dB could not generate audio" + (last.status ? " (HTTP " + last.status + ")" : "") + ". Check your 60dB voice ID and credits." }, 502), trace);
+    }
     const status = fish ? fish.status : 503;
     return traced(json({ error: "Fish Audio could not generate this section (HTTP " + status + "). " +
       (status === 429 ? "The rate or concurrency limit was reached." : status === 402 ? "The provider reported a payment or spend limit." : "Check your API setup or try again later.") }, 502), trace);

@@ -27,7 +27,7 @@ export function recordRoute(response, section) {
   const data = readRouting();
   const at = Date.now();
   for (const item of trace) {
-    if (!["fish", "murf"].includes(item.provider)) continue;
+    if (!["fish", "sixty", "murf"].includes(item.provider)) continue;
     if (item.outcome === "success") delete data.cooldowns[item.provider];
     if (["payment_limit", "rate_limit", "unavailable", "clone_denied"].includes(item.outcome)) {
       const seconds = Math.max(1, Math.min(300, item.retryAfter || (["payment_limit", "clone_denied"].includes(item.outcome) ? 300 : 15)));

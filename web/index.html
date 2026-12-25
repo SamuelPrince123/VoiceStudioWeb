@@ -36,6 +36,13 @@
         <label class="check"><input id="consent" type="checkbox"> <span>This is my voice. I agree to generate speech with Fish Audio using my recording as a reference.</span></label>
       </section>
     </div>
+    <details class="card settings" id="sixtySetup"><summary><span>60dB backup voice</span><span class="hint">Second in line</span></summary>
+      <p>Create your own instant voice clone at <a class="textlink" href="https://60db.ai/voice-cloning" target="_blank" rel="noopener">60dB Voice Cloning</a>. Copy its voice ID from your 60dB account. Your Fish voice ID cannot be reused here.</p>
+      <p>Get an API key at <a class="textlink" href="https://app.60db.ai/" target="_blank" rel="noopener">60dB account</a>. In <a class="textlink" href="https://vercel.com/samuelprince123s-projects/voicestudioweb-vercel-service/settings/environment-variables" target="_blank" rel="noopener">Vercel settings</a>, add SIXTYDB_API_KEY and SIXTYDB_FREE_ONLY set to true. Redeploy after saving. Keep paid upgrades and top-ups off if you want free use only.</p>
+      <label for="sixtyId">60dB cloned voice ID</label><input id="sixtyId" autocomplete="off" placeholder="Your 60dB voice ID">
+      <label class="check"><input id="enableSixty" type="checkbox"> <span>Allow my script to be sent to 60dB when Fish cannot generate.</span></label>
+      <p id="sixtyStatus" role="status" class="status">60dB backup is off.</p>
+    </details>
     <details class="card settings" id="backup"><summary><span>Optional backup voice service</span><span class="hint">Murf trial setup</span></summary>
       <p>Backup requires a separately configured Murf account and a voice created there. Check your trial limits and disable paid usage first. The voices may sound different.</p>
       <p>Get a key from <a class="textlink" href="https://murf.ai/api" target="_blank" rel="noopener">Murf API</a>. In your <a class="textlink" href="https://vercel.com/samuelprince123s-projects/voicestudioweb-vercel-service/settings/environment-variables" target="_blank" rel="noopener">Vercel environment settings</a>, add MURF_API_KEY and set MURF_FREE_TRIAL_ONLY to true only after confirming paid usage is disabled. Redeploy, then upload your recording again to create the backup voice.</p>

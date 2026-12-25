@@ -8,7 +8,21 @@ el("enableBackup").checked = Boolean(backupSettings.enabled);
 const persistBackup = () => saveBackup(el("murfId").value.trim(), el("enableBackup").checked);
 el("murfId").onchange = persistBackup;
 el("enableBackup").onchange = persistBackup;
+if (location.hash === "#sixtySetup") el("sixtySetup").open = true;
 if (location.hash === "#backup") el("backup").open = true;
+const sixtyStorage = "voice-studio-sixty-v1";
+try {
+  const saved = JSON.parse(localStorage.getItem(sixtyStorage) || "{}");
+  el("sixtyId").value = saved.id || "";
+  el("enableSixty").checked = Boolean(saved.enabled);
+} catch {}
+function saveSixty() {
+  const id = el("sixtyId").value.trim(), enabled = el("enableSixty").checked;
+  try { localStorage.setItem(sixtyStorage, JSON.stringify({ id, enabled })); } catch {}
+  el("sixtyStatus").textContent = enabled && id ? "60dB voice saved for this browser." : "60dB backup is off or needs a voice ID.";
+}
+el("sixtyId").onchange = saveSixty;
+el("enableSixty").onchange = saveSixty;
 const connectionStorage = "voice-studio-connection-v1";
 const voiceStorage = "voice-studio-fish-voice-v1";
 let activeVoiceId = "";
@@ -85,7 +99,7 @@ el("test").onclick = async () => {
     const data = await (await call("/api/status")).json();
     if (!data.fish) throw new Error("Service connected, but the Fish Audio key is missing.");
     saveConnection();
-    message("connection", "Service connected. Fish key configured. " + (data.murf ? "Backup configured." : "Backup not configured."), "good");
+    message("connection", "Service connected. Fish key configured. " + (data.sixty ? "60dB configured. " : "60dB not configured. ") + (data.murf ? "Murf configured." : "Murf not configured."), "good");
     el("settings").open = false;
   } catch (e) { message("connection", e.message, "error"); }
   finally { el("test").disabled = false; }
@@ -313,10 +327,13 @@ el("generate").onclick = async () => {
     const script = el("script").value.trim();
     if (!script) throw new Error("Paste your narration script first.");
     if (!el("consent").checked) throw new Error("Confirm that this is your voice and you agree to processing.");
+    const sixty = el("enableSixty").checked;
+    const sixtyId = el("sixtyId").value.trim();
+    if (sixty && !/^[A-Za-z0-9_-]{1,160}$/.test(sixtyId)) throw new Error("Enter your 60dB cloned voice ID or turn its backup off.");
     const backup = el("enableBackup").checked;
     const murfId = el("murfId").value.trim();
     if (backup && !/^cln_[A-Za-z0-9_-]+$/.test(murfId)) throw new Error("Set up a Murf backup voice or turn backup off.");
-    if (!voiceBlob && !activeVoiceId && !backup) throw new Error("Upload a valid voice recording first.");
+    if (!voiceBlob && !activeVoiceId && !backup && !sixty) throw new Error("Upload a valid voice recording first.");
     const chunks = splitScript(script);
     running = true; stopRequested = false;
     el("generate").disabled = true; el("stop").disabled = false;
@@ -340,17 +357,17 @@ el("generate").onclick = async () => {
         message("sampleStatus", "Sample saved in this browser.", "good");
       } catch { message("sampleStatus", "Could not save the sample on this device.", "error"); }
     }
-    if (!fishVoiceId && backup && cooling("fish")) {
+    if (!fishVoiceId && (backup || sixty) && cooling("fish")) {
       backupOnly = true;
       fishCreateStatus = ({ clone_denied: 403, payment_limit: 402, rate_limit: 429, unavailable: 503 })[readRouting().cooldowns.fish.reason] ?? 503;
-      log("Fish is in a retry pause. Using the saved Murf voice.");
-    } else if (!voiceBlob && !fishVoiceId && backup) {
+      log("Fish is in a retry pause. Trying the configured backup voice.");
+    } else if (!voiceBlob && !fishVoiceId && (backup || sixty)) {
       backupOnly = true;
-      log("Using the saved Murf voice because no Fish sample is selected.");
+      log("Trying the configured backup because no Fish sample is selected.");
     } else if (!fishVoiceId) {
       log("Using the guided sample directly with Fish.");
     }
-    if (backupOnly && cooling("murf")) throw new Error("Murf is in a retry pause. Check the provider dashboard for the next retry time.");
+    if (backupOnly && (!sixty || cooling("sixty")) && (!backup || cooling("murf"))) throw new Error("All configured backups are paused. Check the provider dashboard.");
     for (let i = 0; i < chunks.length; i++) {
       if (stopRequested) break;
       current = i + 1;
@@ -364,15 +381,22 @@ el("generate").onclick = async () => {
       form.append("text", chunks[i]);
       form.append("consent", "true");
       form.append("allowFallback", String(backup));
-      if (cooling("fish") && (!backup || cooling("murf")))
+      form.append("allowSixty", String(sixty && !cooling("sixty")));
+      if (sixty) form.append("sixtyVoiceId", sixtyId);
+      if (cooling("sixty")) form.append("skipSixty", "true");
+      if (backupOnly) {
+        form.append("backupOnly", "true");
+        form.append("fishCreateStatus", String(fishCreateStatus));
+      }
+      if (cooling("fish") && (!backup || cooling("murf")) && (!sixty || cooling("sixty")))
         throw new Error("Voice services are in a retry pause. Open the provider dashboard for the next retry time.");
+      if (cooling("fish")) form.set("skipFish", "true");
       if (backup) {
         form.append("murfVoiceId", murfId);
         if (backupOnly) {
-          form.append("backupOnly", "true");
-          form.append("fishCreateStatus", String(fishCreateStatus));
+
         }
-        if (cooling("fish") && !cooling("murf")) form.append("skipFish", "true");
+        if (cooling("fish")) form.append("skipFish", "true");
         if (cooling("murf")) form.set("allowFallback", "false");
       }
       const response = await call("/api/generate", { method: "POST", body: form }, i + 1);
