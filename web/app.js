@@ -1,5 +1,24 @@
 import { splitScript, wavFromSamples, decodeMono, joinSamples } from "./audio.js";
 const el = id => document.getElementById(id);
+const connectionStorage = "voice-studio-connection-v1";
+try {
+  const saved = JSON.parse(localStorage.getItem(connectionStorage) || "null");
+  if (saved) {
+    el("endpoint").value = saved.endpoint || "";
+    el("access").value = saved.access || "";
+    el("remember").checked = true;
+  }
+} catch {}
+function saveConnection() {
+  try {
+    if (el("remember").checked) {
+      localStorage.setItem(connectionStorage, JSON.stringify({
+        endpoint: el("endpoint").value.trim(), access: el("access").value.trim()
+      }));
+    } else localStorage.removeItem(connectionStorage);
+  } catch {}
+}
+el("remember").onchange = () => { if (!el("remember").checked) saveConnection(); };
 let voiceBlob, previewUrl, outputUrl, running = false, stopRequested = false;
 let voiceVersion = 0;
 const message = (id, text, kind = "") => {
@@ -51,11 +70,12 @@ el("test").onclick = async () => {
   try {
     const data = await (await call("/api/status")).json();
     if (!data.fish) throw new Error("Service connected, but the Fish Audio key is missing.");
+    saveConnection();
     message("connection", "Service connected. Fish key configured. " + (data.murf ? "Backup configured." : "Backup not configured."), "good");
   } catch (e) { message("connection", e.message, "error"); }
   finally { el("test").disabled = false; }
 };
-async function readRecording(file, minSeconds = 10) {
+async function readRecording(file, minSeconds = 10, maxSeconds = 60) {
   if (!file) throw new Error("Choose a recording first.");
   if (file.size > 8 * 1024 * 1024) throw new Error("Audio must be 8 MB or smaller.");
   const context = new AudioContext();
@@ -63,7 +83,7 @@ async function readRecording(file, minSeconds = 10) {
   try { decoded = await context.decodeAudioData(await file.arrayBuffer()); }
   catch { throw new Error("This audio file could not be read. Try a WAV or MP3 file."); }
   finally { await context.close(); }
-  if (decoded.duration < minSeconds || decoded.duration > 120) throw new Error("Recording must be " + minSeconds + "–120 seconds long.");
+  if (decoded.duration < minSeconds || decoded.duration > maxSeconds) throw new Error("Recording must be " + minSeconds + "–" + maxSeconds + " seconds long.");
   const samples = await decodeMono(await file.arrayBuffer());
   let peak = 0;
   for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
@@ -97,10 +117,11 @@ el("createClone").onclick = async () => {
     if (!voiceBlob) throw new Error("Upload your voice recording first.");
     if (!el("consent").checked || !el("enableBackup").checked) throw new Error("Check both voice consent and backup permission first.");
     const file = el("consentFile").files[0];
-    if (!file || file.size > 5 * 1024 * 1024) throw new Error("Choose a consent recording under 5 MB.");
+    if (!file) throw new Error("Choose a consent recording first.");
+    const consentAudio = await readRecording(file, 1, 20);
     const form = new FormData();
     form.append("audio", voiceBlob, "voice.wav");
-    form.append("consentAudio", file, file.name);
+    form.append("consentAudio", consentAudio.blob, "consent.wav");
     form.append("consent", "true");
     message("cloneStatus", "Sending recordings to Murf…");
     const created = await (await call("/api/murf/clone", { method: "POST", body: form })).json();

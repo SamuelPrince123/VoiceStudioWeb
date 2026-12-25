@@ -11,14 +11,15 @@
   <main class="shell">
     <section class="hero"><div class="eyebrow">PERSONAL AUDIO STUDIO</div><h1>Your words, in your voice.</h1><p>Upload a recording of your own voice, add your script, and create a downloadable narration.</p><div class="wave" aria-hidden="true"></div></section>
     <details class="card settings" id="settings" open><summary><span>Connection settings</span><span class="hint">Set up your private service</span></summary>
-      <p>Enter your deployed Worker address and personal access code. These stay in this open page only.</p>
+      <p>Enter your deployed Worker address and personal access code. Your Fish API key stays in the private Worker service.</p>
       <label for="endpoint">Service address</label><input id="endpoint" type="url" placeholder="https://your-worker.your-name.workers.dev" autocomplete="off">
       <label for="access">Access code</label><input id="access" type="password" autocomplete="off" placeholder="Your Worker access code">
+      <label class="check"><input id="remember" type="checkbox"> <span>Remember this connection on this device. Use only on a personal device.</span></label>
       <button id="test" class="secondary" type="button">Test connection</button><p id="connection" role="status" class="status">Not connected yet.</p>
     </details>
     <div class="grid">
       <section class="card"><div class="sectionhead"><span class="step">01</span><div><div class="eyebrow">VOICE</div><h2>Upload your recording</h2></div></div>
-        <p>Use a clear recording of yourself speaking. Aim for 10–120 seconds with little background noise.</p>
+        <p>Use a clear recording of yourself speaking. Aim for 10–60 seconds with little background noise.</p>
         <label class="drop" for="voice"><span class="upload" aria-hidden="true">↑</span><strong>Choose an audio file</strong><span>WAV, MP3 or other browser-supported audio · up to 8 MB</span></label>
         <input id="voice" type="file" accept="audio/*,.wav,.mp3,.flac" class="fileinput"><p id="voiceinfo" class="status" role="status">No recording selected.</p><audio id="preview" controls hidden></audio>
         <label for="transcript">What did you say in the recording?</label><textarea id="transcript" rows="3" placeholder="Type the exact words spoken in your recording."></textarea>

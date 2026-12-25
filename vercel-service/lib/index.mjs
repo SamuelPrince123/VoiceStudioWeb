@@ -1,0 +1,110 @@
+import { pack } from "./pack.mjs";
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
+});
+const backupReady = env => Boolean(env.MURF_API_KEY && env.MURF_FREE_TRIAL_ONLY === "true");
+const validVoice = id => /^cln_[A-Za-z0-9_-]{1,120}$/.test(id || "");
+const validRequest = id => /^req_[A-Za-z0-9_-]{1,120}$/.test(id || "");
+function audioResponse(upstream, provider) {
+  return new Response(upstream.body, { headers: {
+    "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Voice-Provider": provider
+  } });
+}
+async function route(request, env, fetcher) {
+  const url = new URL(request.url);
+  if (url.pathname === "/api/status" && request.method === "GET")
+    return json({ fish: Boolean(env.FISH_API_KEY), murf: backupReady(env) });
+  if (url.pathname === "/api/murf/status" && request.method === "GET") {
+    if (!backupReady(env)) return json({ error: "Backup is not configured." }, 503);
+    const id = url.searchParams.get("requestId");
+    if (!validRequest(id)) return json({ error: "Invalid request ID." }, 400);
+    const res = await fetcher("https://api.murf.ai/v1/speech/voice-clone-creation-status/" + id, {
+      headers: { "api-key": env.MURF_API_KEY }, signal: AbortSignal.timeout(30000)
+    });
+    if (!res.ok) return json({ error: "Murf status check failed (HTTP " + res.status + ")." }, 502);
+    const result = await res.json();
+    return json({ status: result.status, voiceId: result.voiceId || null });
+  }
+  if (request.method !== "POST" || !["/api/generate", "/api/murf/clone"].includes(url.pathname))
+    return json({ error: "Page not found." }, 404);
+  const size = Number(request.headers.get("Content-Length") || 0);
+  if (size > 13 * 1024 * 1024) return json({ error: "Upload is too large." }, 413);
+  let form;
+  try { form = await request.formData(); } catch { return json({ error: "Invalid upload." }, 400); }
+  if (form.get("consent") !== "true") return json({ error: "Voice consent is required." }, 400);
+  const audio = form.get("audio");
+  if (!audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 8 * 1024 * 1024)
+    return json({ error: "A valid voice recording under 8 MB is required." }, 400);
+  if (url.pathname === "/api/murf/clone") {
+    if (!backupReady(env)) return json({ error: "Backup is not configured for a free trial." }, 503);
+    const consent = form.get("consentAudio");
+    if (!consent || typeof consent.arrayBuffer !== "function" || consent.size < 44 || consent.size > 5 * 1024 * 1024)
+      return json({ error: "A consent recording under 5 MB is required." }, 400);
+    const upload = new FormData();
+    upload.append("tag", "voice-studio-" + crypto.randomUUID().slice(0, 8));
+    upload.append("displayName", "Voice Studio");
+    upload.append("audio", audio, "reference.wav");
+    upload.append("consentAudio", consent, consent.name || "consent.wav");
+    const res = await fetcher("https://api.murf.ai/v1/speech/voices/create", {
+      method: "POST", headers: { "api-key": env.MURF_API_KEY }, body: upload, signal: AbortSignal.timeout(60000)
+    });
+    if (!res.ok) return json({ error: "Murf could not start cloning (HTTP " + res.status + "). Check your trial and clone limit." }, 502);
+    const result = await res.json();
+    return json({ requestId: result.requestId });
+  }
+  if (!env.FISH_API_KEY) return json({ error: "Fish Audio is not configured." }, 503);
+  const text = String(form.get("text") || "").trim();
+  const transcript = String(form.get("transcript") || "").trim();
+  if (!text || text.length > 700 || !transcript || transcript.length > 12000)
+    return json({ error: "Check the script section and recording transcript lengths." }, 400);
+  const allowBackup = form.get("allowFallback") === "true" && backupReady(env) && validVoice(form.get("murfVoiceId"));
+  let fish;
+  try {
+    const body = pack({ text, format: "wav", references: [{ audio: new Uint8Array(await audio.arrayBuffer()), text: transcript }] });
+    fish = await fetcher("https://api.fish.audio/v1/tts", {
+      method: "POST", headers: { Authorization: "Bearer " + env.FISH_API_KEY, model: "s3-pro-free", "Content-Type": "application/msgpack" },
+      body, signal: AbortSignal.timeout(90000)
+    });
+    if (fish.ok) return audioResponse(fish, "Fish Audio");
+  } catch {
+    if (!allowBackup) return json({ error: "Fish Audio did not respond. Try again later." }, 503);
+  }
+  const retryable = !fish || [402, 429, 502, 503, 504].includes(fish.status);
+  if (!allowBackup || !retryable) {
+    const status = fish ? fish.status : 503;
+    return json({ error: "Fish Audio could not generate this section (HTTP " + status + "). " +
+      (status === 429 || status === 402 ? "Free allowance may be exhausted." : "Check your API setup or try again later.") }, 502);
+  }
+  const murf = await fetcher("https://api.murf.ai/v1/speech/stream", {
+    method: "POST", headers: { "api-key": env.MURF_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ voiceId: form.get("murfVoiceId"), text, model: "falcon-2.1" }),
+    signal: AbortSignal.timeout(90000)
+  });
+  if (!murf.ok) return json({ error: "Backup service could not generate this section (HTTP " + murf.status + "). Check your Murf trial." }, 502);
+  return audioResponse(murf, "Murf backup");
+}
+
+export async function handle(request, env, fetcher = fetch) {
+  const origin = request.headers.get("Origin");
+  if (!env.ALLOWED_ORIGIN || origin !== env.ALLOWED_ORIGIN)
+    return json({ error: "This website is not configured for this service." }, 403);
+  const cors = {
+    "Access-Control-Allow-Origin": origin, "Vary": "Origin",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "X-App-Code, Content-Type",
+    "Access-Control-Expose-Headers": "X-Voice-Provider"
+  };
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  let response;
+  if (!env.APP_ACCESS_CODE || request.headers.get("X-App-Code") !== env.APP_ACCESS_CODE)
+    response = json({ error: "Access code was not accepted." }, 401);
+  else {
+    try { response = await route(request, env, fetcher); }
+    catch { response = json({ error: "The voice service could not complete the request. Try again later." }, 503); }
+  }
+  const headers = new Headers(response.headers);
+  Object.entries(cors).forEach(([key, value]) => headers.set(key, value));
+  return new Response(response.body, { status: response.status, headers });
+}
+export default { fetch(request, env) { return handle(request, env); } };
