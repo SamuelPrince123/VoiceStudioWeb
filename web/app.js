@@ -1,3 +1,4 @@
+import { loadSample, saveSample, clearSample } from "./sample-store.js";
 import { splitScript, wavFromSamples, decodeMono, joinSamples } from "./audio.js";
 import { readBackup, saveBackup, readRouting, cooling, recordRoute } from "./routing.js";
 const el = id => document.getElementById(id);
@@ -105,15 +106,16 @@ async function readRecording(file, minSeconds = 10, maxSeconds = 60) {
   if (peak < 0.005) throw new Error("This recording is nearly silent. Try a clearer recording.");
   return { blob: wavFromSamples(samples), duration: decoded.duration };
 }
-el("voice").onchange = async () => {
+const guidedText = () => el("guidedText").textContent.trim();
+async function loadVoice(file, name = "Guided recording") {
   const version = ++voiceVersion;
   voiceBlob = undefined;
+  activeVoiceId = "";
+  el("guidedMatch").checked = false;
   el("preview").hidden = true;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
-  const file = el("voice").files[0];
-  if (!file) { message("voiceinfo", activeVoiceId ? "Saved Fish voice selected." : "No recording selected.", activeVoiceId ? "good" : ""); return; }
-  activeVoiceId = "";
-  message("voiceinfo", "Reading recording…");
+  if (!file) { message("voiceinfo", "No recording selected."); return; }
+  message("voiceinfo", "Reading recording...");
   try {
     const result = await readRecording(file);
     if (version !== voiceVersion) return;
@@ -121,35 +123,70 @@ el("voice").onchange = async () => {
     previewUrl = URL.createObjectURL(voiceBlob);
     el("preview").src = previewUrl;
     el("preview").hidden = false;
-    message("voiceinfo", file.name + " · " + Math.round(result.duration) + " seconds · Ready", "good");
+    message("voiceinfo", name + " ? " + Math.round(result.duration) + " seconds ? Ready", "good");
   } catch (e) { if (version === voiceVersion) message("voiceinfo", e.message, "error"); }
-};
-if (activeVoiceId) message("voiceinfo", "Saved Fish voice selected. Upload a file to create a different voice.", "good");
-async function ensureFishVoice() {
-  let state = "";
-  if (!activeVoiceId) {
-    const form = new FormData();
-    form.append("audio", voiceBlob, "voice.wav");
-    form.append("consent", "true");
-    message("voiceinfo", "Creating your private Fish voice…");
-    const result = await (await call("/api/fish/clone", { method: "POST", body: form })).json();
-    if (!result.id) throw new Error("Fish did not return a saved voice ID.");
-    activeVoiceId = result.id;
-    state = result.state || "";
-    try { localStorage.setItem(voiceStorage, activeVoiceId); } catch {}
-  }
-  for (let i = 0; i < 60; i++) {
-    if (state === "trained") {
-      message("voiceinfo", "Private Fish voice ready.", "good");
-      return activeVoiceId;
-    }
-    if (state === "failed") throw new Error("Fish could not create the voice. Check the Fish dashboard before retrying.");
-    message("voiceinfo", "Checking your private Fish voice · " + (i + 1) + " of 60…");
-    state = (await (await call("/api/fish/status?id=" + encodeURIComponent(activeVoiceId))).json()).state;
-    if (state !== "trained") await new Promise(resolve => setTimeout(resolve, 2000));
-  }
-  throw new Error("Your Fish voice is still processing. Try generating again later.");
 }
+el("voice").onchange = () => loadVoice(el("voice").files[0], el("voice").files[0]?.name);
+if (activeVoiceId) {
+  message("voiceinfo", "Saved Fish voice selected.", "good");
+} else {
+  const initialVersion = voiceVersion;
+  loadSample().then(async blob => {
+    if (!blob || voiceVersion !== initialVersion) return;
+    await loadVoice(blob, "Saved guided sample");
+    if (!voiceBlob || voiceVersion !== initialVersion + 1) return;
+    el("guidedMatch").checked = true;
+    el("saveSample").checked = true;
+    message("sampleStatus", "Saved sample restored from this browser.", "good");
+  }).catch(() => {});
+}
+el("clearSample").onclick = async () => {
+  try {
+    await clearSample();
+    el("saveSample").checked = false;
+    message("sampleStatus", "Saved copy removed from this browser. Your current preview remains available.");
+  } catch { message("sampleStatus", "Could not remove the saved sample.", "error"); }
+};
+let recorder, recordingStream, recordTimer;
+function stopMicrophone() {
+  clearInterval(recordTimer);
+  recordingStream?.getTracks().forEach(track => track.stop());
+  recordingStream = undefined;
+  el("recordVoice").textContent = "Record guided sample";
+}
+el("recordVoice").onclick = async () => {
+  if (recorder?.state === "recording") { recorder.stop(); return; }
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    message("recordStatus", "Recording is unavailable here. Use a supported browser or upload a recording.", "error"); return;
+  }
+  el("recordVoice").disabled = true;
+  try {
+    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recorder = new MediaRecorder(recordingStream);
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onerror = () => { stopMicrophone(); message("recordStatus", "Recording failed. Try again.", "error"); };
+    recorder.onstop = async () => {
+      const type = recorder.mimeType || "audio/webm";
+      stopMicrophone();
+      message("recordStatus", "Recording stopped.");
+      await loadVoice(new Blob(chunks, { type }), "Guided recording");
+      if (voiceBlob) message("recordStatus", "Listen to the sample, then confirm it matches the passage.", "good");
+    };
+    recorder.start();
+    const started = Date.now();
+    el("recordVoice").textContent = "Stop recording";
+    message("recordStatus", "Recording ? 0s", "good");
+    recordTimer = setInterval(() => {
+      const seconds = Math.floor((Date.now() - started) / 1000);
+      message("recordStatus", "Recording ? " + seconds + "s", "good");
+      if (seconds >= 60 && recorder.state === "recording") recorder.stop();
+    }, 250);
+  } catch {
+    stopMicrophone();
+    message("recordStatus", "Could not access the microphone. Check browser permission or upload a recording.", "error");
+  } finally { el("recordVoice").disabled = false; }
+};
 el("script").oninput = () => { el("count").textContent = el("script").value.length.toLocaleString() + " characters"; };
 const pendingMurfKey = "voice-studio-pending-murf-v1";
 function pendingMurf(value) {
@@ -294,21 +331,24 @@ el("generate").onclick = async () => {
       if (!stopRequested) message("status", "Generating section " + current + " of " + chunks.length + " · " + Math.floor((Date.now() - started) / 1000) + "s elapsed…");
     }, 1000);
     log("Preparing " + chunks.length + " section(s).");
-    let fishVoiceId = "", fishCreateStatus = -1, backupOnly = false;
-    if (!activeVoiceId && backup && cooling("fish")) {
+    let fishVoiceId = activeVoiceId, fishCreateStatus = -1, backupOnly = false;
+    if (!fishVoiceId && voiceBlob && !el("guidedMatch").checked)
+      throw new Error("Confirm that your recording matches the displayed passage.");
+    if (el("saveSample").checked && voiceBlob && el("guidedMatch").checked) {
+      try {
+        await saveSample(voiceBlob);
+        message("sampleStatus", "Sample saved in this browser.", "good");
+      } catch { message("sampleStatus", "Could not save the sample on this device.", "error"); }
+    }
+    if (!fishVoiceId && backup && cooling("fish")) {
       backupOnly = true;
       fishCreateStatus = ({ clone_denied: 403, payment_limit: 402, rate_limit: 429, unavailable: 503 })[readRouting().cooldowns.fish.reason] ?? 503;
       log("Fish is in a retry pause. Using the saved Murf voice.");
-    } else if (!voiceBlob && !activeVoiceId && backup) {
+    } else if (!voiceBlob && !fishVoiceId && backup) {
       backupOnly = true;
-      log("Using the saved Murf voice because no Fish voice is selected.");
-    } else {
-      try { fishVoiceId = await ensureFishVoice(); }
-      catch (e) {
-        if (!backup || ![402, 403, 429, 500, 502, 503, 504].includes(e.upstreamStatus)) throw e;
-        backupOnly = true; fishCreateStatus = e.upstreamStatus;
-        log("Fish voice creation failed (HTTP " + fishCreateStatus + "). Switching to Murf.");
-      }
+      log("Using the saved Murf voice because no Fish sample is selected.");
+    } else if (!fishVoiceId) {
+      log("Using the guided sample directly with Fish.");
     }
     if (backupOnly && cooling("murf")) throw new Error("Murf is in a retry pause. Check the provider dashboard for the next retry time.");
     for (let i = 0; i < chunks.length; i++) {
@@ -317,6 +357,10 @@ el("generate").onclick = async () => {
       message("status", "Generating section " + (i + 1) + " of " + chunks.length + "…");
       const form = new FormData();
       if (fishVoiceId) form.append("fishVoiceId", fishVoiceId);
+      else if (!backupOnly && voiceBlob) {
+        form.append("audio", voiceBlob, "voice.wav");
+        form.append("transcript", guidedText());
+      }
       form.append("text", chunks[i]);
       form.append("consent", "true");
       form.append("allowFallback", String(backup));
