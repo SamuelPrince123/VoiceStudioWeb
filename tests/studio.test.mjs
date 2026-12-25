@@ -152,3 +152,16 @@ test("Murf failures expose documented codes without raw provider data", async ()
     Response.json([{ status: "FAILED", errorCode: "CONSENT_PHRASE_MISMATCH" }]));
   assert.equal((await last.json()).errorCode, "CONSENT_PHRASE_MISMATCH");
 });
+test("ready backup can generate after Fish clone creation is denied", async () => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries({ text: "Hello.", consent: "true", allowFallback: "true",
+    murfVoiceId: "cln_test", backupOnly: "true", fishCreateStatus: "403" })) form.append(k, v);
+  const calls = [];
+  const res = await handle(req("/api/generate", form), env, async url => {
+    calls.push(url); return new Response("audio");
+  });
+  assert.equal(res.headers.get("X-Voice-Provider"), "Murf backup");
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes("murf.ai"));
+  assert.equal(JSON.parse(decodeURIComponent(res.headers.get("X-Voice-Route")))[0].outcome, "clone_denied");
+});

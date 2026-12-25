@@ -1,5 +1,5 @@
 import { splitScript, wavFromSamples, decodeMono, joinSamples } from "./audio.js";
-import { readBackup, saveBackup, cooling, recordRoute } from "./routing.js";
+import { readBackup, saveBackup, readRouting, cooling, recordRoute } from "./routing.js";
 const el = id => document.getElementById(id);
 const backupSettings = readBackup();
 el("murfId").value = backupSettings.id || "";
@@ -69,9 +69,11 @@ async function call(path, options = {}, section = 0) {
   const response = await fetch(base + path, { ...options, headers: { ...options.headers, "X-App-Code": code } });
   if (path === "/api/generate") recordRoute(response, section);
   if (!response.ok) {
-    let detail = "";
-    try { detail = (await response.json()).error || ""; } catch {}
-    throw new Error(detail || "Service returned HTTP " + response.status + ".");
+    let data = {};
+    try { data = await response.json(); } catch {}
+    const error = new Error(data.error || "Service returned HTTP " + response.status + ".");
+    error.upstreamStatus = data.upstreamStatus;
+    throw error;
   }
   return response;
 }
@@ -271,13 +273,13 @@ el("generate").onclick = async () => {
   let timer;
   try {
     connection();
-    if (!voiceBlob && !activeVoiceId) throw new Error("Upload a valid voice recording first.");
     const script = el("script").value.trim();
     if (!script) throw new Error("Paste your narration script first.");
     if (!el("consent").checked) throw new Error("Confirm that this is your voice and you agree to processing.");
     const backup = el("enableBackup").checked;
     const murfId = el("murfId").value.trim();
     if (backup && !/^cln_[A-Za-z0-9_-]+$/.test(murfId)) throw new Error("Set up a Murf backup voice or turn backup off.");
+    if (!voiceBlob && !activeVoiceId && !backup) throw new Error("Upload a valid voice recording first.");
     const chunks = splitScript(script);
     running = true; stopRequested = false;
     el("generate").disabled = true; el("stop").disabled = false;
@@ -292,13 +294,29 @@ el("generate").onclick = async () => {
       if (!stopRequested) message("status", "Generating section " + current + " of " + chunks.length + " · " + Math.floor((Date.now() - started) / 1000) + "s elapsed…");
     }, 1000);
     log("Preparing " + chunks.length + " section(s).");
-    const fishVoiceId = await ensureFishVoice();
+    let fishVoiceId = "", fishCreateStatus = -1, backupOnly = false;
+    if (!activeVoiceId && backup && cooling("fish")) {
+      backupOnly = true;
+      fishCreateStatus = ({ clone_denied: 403, payment_limit: 402, rate_limit: 429, unavailable: 503 })[readRouting().cooldowns.fish.reason] ?? 503;
+      log("Fish is in a retry pause. Using the saved Murf voice.");
+    } else if (!voiceBlob && !activeVoiceId && backup) {
+      backupOnly = true;
+      log("Using the saved Murf voice because no Fish voice is selected.");
+    } else {
+      try { fishVoiceId = await ensureFishVoice(); }
+      catch (e) {
+        if (!backup || ![402, 403, 429, 500, 502, 503, 504].includes(e.upstreamStatus)) throw e;
+        backupOnly = true; fishCreateStatus = e.upstreamStatus;
+        log("Fish voice creation failed (HTTP " + fishCreateStatus + "). Switching to Murf.");
+      }
+    }
+    if (backupOnly && cooling("murf")) throw new Error("Murf is in a retry pause. Check the provider dashboard for the next retry time.");
     for (let i = 0; i < chunks.length; i++) {
       if (stopRequested) break;
       current = i + 1;
       message("status", "Generating section " + (i + 1) + " of " + chunks.length + "…");
       const form = new FormData();
-      form.append("fishVoiceId", fishVoiceId);
+      if (fishVoiceId) form.append("fishVoiceId", fishVoiceId);
       form.append("text", chunks[i]);
       form.append("consent", "true");
       form.append("allowFallback", String(backup));
@@ -306,6 +324,10 @@ el("generate").onclick = async () => {
         throw new Error("Voice services are in a retry pause. Open the provider dashboard for the next retry time.");
       if (backup) {
         form.append("murfVoiceId", murfId);
+        if (backupOnly) {
+          form.append("backupOnly", "true");
+          form.append("fishCreateStatus", String(fishCreateStatus));
+        }
         if (cooling("fish") && !cooling("murf")) form.append("skipFish", "true");
         if (cooling("murf")) form.set("allowFallback", "false");
       }

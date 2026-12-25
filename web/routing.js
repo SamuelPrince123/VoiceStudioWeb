@@ -29,8 +29,8 @@ export function recordRoute(response, section) {
   for (const item of trace) {
     if (!["fish", "murf"].includes(item.provider)) continue;
     if (item.outcome === "success") delete data.cooldowns[item.provider];
-    if (["payment_limit", "rate_limit", "unavailable"].includes(item.outcome)) {
-      const seconds = Math.max(1, Math.min(300, item.retryAfter || (item.outcome === "payment_limit" ? 300 : 15)));
+    if (["payment_limit", "rate_limit", "unavailable", "clone_denied"].includes(item.outcome)) {
+      const seconds = Math.max(1, Math.min(300, item.retryAfter || (["payment_limit", "clone_denied"].includes(item.outcome) ? 300 : 15)));
       data.cooldowns[item.provider] = { until: at + seconds * 1000, reason: item.outcome };
     }
   }
@@ -45,6 +45,7 @@ export function resetCooldowns() {
 }
 export function describe(outcome) {
   return ({ success: "Succeeded", payment_limit: "Payment or spend limit reported",
+    clone_denied: "Fish voice creation denied", no_voice: "No Fish voice selected",
     rate_limit: "Rate or concurrency limit reported", unavailable: "Temporarily unavailable",
     credentials: "Account access rejected", cooldown: "Skipped during retry pause", error: "Request rejected" })[outcome] || "Unknown";
 }
