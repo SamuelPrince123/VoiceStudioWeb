@@ -2,7 +2,7 @@ export function splitScript(text, limit = 700) {
   const chunks = [];
   let rest = text.trim();
   while (rest.length > limit) {
-    const head = rest.slice(0, limit + 1);
+    const head = rest.slice(0, limit);
     const endings = [...head.matchAll(/[.!?。！？](?:\s|$)/g)];
     let cut = endings.length ? endings[endings.length - 1].index + 1 : 0;
     if (cut < limit * 0.4) cut = head.lastIndexOf(" ");

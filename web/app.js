@@ -4,21 +4,17 @@ const connectionStorage = "voice-studio-connection-v1";
 try {
   const saved = JSON.parse(localStorage.getItem(connectionStorage) || "null");
   if (saved) {
-    el("endpoint").value = saved.endpoint || "";
+    el("endpoint").value = saved.endpoint || el("endpoint").value;
     el("access").value = saved.access || "";
-    el("remember").checked = true;
   }
 } catch {}
 function saveConnection() {
   try {
-    if (el("remember").checked) {
-      localStorage.setItem(connectionStorage, JSON.stringify({
-        endpoint: el("endpoint").value.trim(), access: el("access").value.trim()
-      }));
-    } else localStorage.removeItem(connectionStorage);
+    localStorage.setItem(connectionStorage, JSON.stringify({
+      endpoint: el("endpoint").value.trim(), access: el("access").value.trim()
+    }));
   } catch {}
 }
-el("remember").onchange = () => { if (!el("remember").checked) saveConnection(); };
 let voiceBlob, previewUrl, outputUrl, running = false, stopRequested = false;
 let voiceVersion = 0;
 const message = (id, text, kind = "") => {
@@ -72,9 +68,11 @@ el("test").onclick = async () => {
     if (!data.fish) throw new Error("Service connected, but the Fish Audio key is missing.");
     saveConnection();
     message("connection", "Service connected. Fish key configured. " + (data.murf ? "Backup configured." : "Backup not configured."), "good");
+    el("settings").open = false;
   } catch (e) { message("connection", e.message, "error"); }
   finally { el("test").disabled = false; }
 };
+if (el("access").value) el("test").click();
 async function readRecording(file, minSeconds = 10, maxSeconds = 60) {
   if (!file) throw new Error("Choose a recording first.");
   if (file.size > 8 * 1024 * 1024) throw new Error("Audio must be 8 MB or smaller.");
@@ -151,7 +149,10 @@ el("generate").onclick = async () => {
     if (!voiceBlob) throw new Error("Upload a valid voice recording first.");
     const transcript = el("transcript").value.trim();
     const script = el("script").value.trim();
-    if (!transcript) throw new Error("Type the words spoken in your recording.");
+    if (!transcript) {
+      el("transcript").focus();
+      throw new Error("In ‘What did you say in the recording?’, type the exact words you spoke in the uploaded audio.");
+    }
     if (!script) throw new Error("Paste your narration script first.");
     if (!el("consent").checked) throw new Error("Confirm that this is your voice and you agree to processing.");
     const backup = el("enableBackup").checked;
