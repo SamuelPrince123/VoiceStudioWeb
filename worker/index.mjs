@@ -6,6 +6,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 const backupReady = env => Boolean(env.MURF_API_KEY && env.MURF_FREE_TRIAL_ONLY === "true");
 const validVoice = id => /^cln_[A-Za-z0-9_-]{1,120}$/.test(id || "");
 const validRequest = id => /^req_[A-Za-z0-9_-]{1,120}$/.test(id || "");
+const validFishVoice = id => /^[A-Za-z0-9_-]{8,80}$/.test(id || "");
 function audioResponse(upstream, provider) {
   return new Response(upstream.body, { headers: {
     "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Voice-Provider": provider
@@ -15,6 +16,42 @@ async function route(request, env, fetcher) {
   const url = new URL(request.url);
   if (url.pathname === "/api/status" && request.method === "GET")
     return json({ fish: Boolean(env.FISH_API_KEY), murf: backupReady(env) });
+  if (url.pathname === "/api/fish/status" && request.method === "GET") {
+    if (!env.FISH_API_KEY) return json({ error: "Fish Audio is not configured." }, 503);
+    const id = url.searchParams.get("id");
+    if (!validFishVoice(id)) return json({ error: "Invalid saved voice ID." }, 400);
+    const res = await fetcher("https://api.fish.audio/model/" + id, {
+      headers: { Authorization: "Bearer " + env.FISH_API_KEY }, signal: AbortSignal.timeout(30000)
+    });
+    if (!res.ok) return json({ error: "Could not check the saved Fish voice (HTTP " + res.status + ")." }, 502);
+    const result = await res.json();
+    return json({ state: result.state });
+  }
+  if (url.pathname === "/api/fish/clone" && request.method === "POST") {
+    if (!env.FISH_API_KEY) return json({ error: "Fish Audio is not configured." }, 503);
+    if (Number(request.headers.get("Content-Length") || 0) > 4 * 1024 * 1024)
+      return json({ error: "Voice upload is too large." }, 413);
+    let form;
+    try { form = await request.formData(); } catch { return json({ error: "Invalid upload." }, 400); }
+    if (form.get("consent") !== "true") return json({ error: "Voice storage consent is required." }, 400);
+    const audio = form.get("audio");
+    if (!audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 3 * 1024 * 1024)
+      return json({ error: "Upload a voice recording under 3 MB." }, 400);
+    const upload = new FormData();
+    upload.append("type", "tts");
+    upload.append("title", "Voice Studio " + crypto.randomUUID().slice(0, 8));
+    upload.append("visibility", "private");
+    upload.append("train_mode", "fast");
+    upload.append("voices", audio, "voice.wav");
+    const res = await fetcher("https://api.fish.audio/model", {
+      method: "POST", headers: { Authorization: "Bearer " + env.FISH_API_KEY },
+      body: upload, signal: AbortSignal.timeout(90000)
+    });
+    if (!res.ok) return json({ error: "Fish could not create the private voice (HTTP " + res.status + "). Check your Fish account limits." }, 502);
+    const result = await res.json();
+    if (!validFishVoice(result._id)) return json({ error: "Fish did not return a voice ID." }, 502);
+    return json({ id: result._id, state: result.state });
+  }
   if (url.pathname === "/api/murf/status" && request.method === "GET") {
     if (!backupReady(env)) return json({ error: "Backup is not configured." }, 503);
     const id = url.searchParams.get("requestId");
@@ -34,7 +71,9 @@ async function route(request, env, fetcher) {
   try { form = await request.formData(); } catch { return json({ error: "Invalid upload." }, 400); }
   if (form.get("consent") !== "true") return json({ error: "Voice consent is required." }, 400);
   const audio = form.get("audio");
-  if (!audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 8 * 1024 * 1024)
+  const fishVoiceId = String(form.get("fishVoiceId") || "");
+  if (fishVoiceId && !validFishVoice(fishVoiceId)) return json({ error: "Invalid saved voice ID." }, 400);
+  if (!fishVoiceId && (!audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 8 * 1024 * 1024))
     return json({ error: "A valid voice recording under 8 MB is required." }, 400);
   if (url.pathname === "/api/murf/clone") {
     if (!backupReady(env)) return json({ error: "Backup is not configured for a free trial." }, 503);
@@ -56,12 +95,15 @@ async function route(request, env, fetcher) {
   if (!env.FISH_API_KEY) return json({ error: "Fish Audio is not configured." }, 503);
   const text = String(form.get("text") || "").trim();
   const transcript = String(form.get("transcript") || "").trim();
-  if (!text || text.length > 700 || !transcript || transcript.length > 12000)
+  if (!text || text.length > 700 || (!fishVoiceId && !transcript) || transcript.length > 12000)
     return json({ error: "Check the script section and recording transcript lengths." }, 400);
   const allowBackup = form.get("allowFallback") === "true" && backupReady(env) && validVoice(form.get("murfVoiceId"));
   let fish;
   try {
-    const body = pack({ text, format: "wav", references: [{ audio: new Uint8Array(await audio.arrayBuffer()), text: transcript }] });
+    const payload = fishVoiceId
+      ? { text, format: "wav", reference_id: fishVoiceId }
+      : { text, format: "wav", references: [{ audio: new Uint8Array(await audio.arrayBuffer()), text: transcript }] };
+    const body = pack(payload);
     fish = await fetcher("https://api.fish.audio/v1/tts", {
       method: "POST", headers: { Authorization: "Bearer " + env.FISH_API_KEY, model: "s3-pro-free", "Content-Type": "application/msgpack" },
       body, signal: AbortSignal.timeout(90000)

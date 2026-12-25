@@ -21,12 +21,12 @@
         <p>Use a clear recording of yourself speaking. Aim for 10–60 seconds with little background noise.</p>
         <label class="drop" for="voice"><span class="upload" aria-hidden="true">↑</span><strong>Choose an audio file</strong><span>WAV, MP3 or other browser-supported audio · up to 8 MB</span></label>
         <input id="voice" type="file" accept="audio/*,.wav,.mp3,.flac" class="fileinput"><p id="voiceinfo" class="status" role="status">No recording selected.</p><audio id="preview" controls hidden></audio>
-        <label for="transcript">What did you say in the recording?</label><textarea id="transcript" rows="3" maxlength="12000" placeholder="Type the exact words spoken in your recording, separate from the narration script."></textarea>
+        <p class="status">No transcript needed. Your first generation creates a private reusable voice in your Fish Audio account.</p>
       </section>
       <section class="card"><div class="sectionhead"><span class="step">02</span><div><div class="eyebrow">SCRIPT</div><h2>Write your narration</h2></div></div>
         <p>Paste the text you want spoken. Longer scripts are generated in sections automatically.</p>
         <label for="script">Narration script</label><textarea id="script" rows="12" maxlength="30000" placeholder="Paste your script here…"></textarea><div id="count" class="counter">0 characters</div>
-        <label class="check"><input id="consent" type="checkbox"> <span>This is my voice, and I agree to send the recording and script to the selected voice service for processing.</span></label>
+        <label class="check"><input id="consent" type="checkbox"> <span>This is my voice. I agree to generate speech with Fish Audio and save new recordings as private reusable voices in my Fish account.</span></label>
       </section>
     </div>
     <details class="card settings" id="backup"><summary><span>Optional backup voice service</span><span class="hint">Murf trial setup</span></summary>

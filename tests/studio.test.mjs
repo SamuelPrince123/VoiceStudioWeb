@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { splitScript, wavFromSamples, joinSamples } from "../web/audio.js";
 import { pack } from "../worker/pack.mjs";
 import { handle } from "../worker/index.mjs";
+import { webcrypto } from "node:crypto";
+globalThis.crypto ??= webcrypto;
 
 const env = {
   ALLOWED_ORIGIN: "https://example.github.io", APP_ACCESS_CODE: "test-code",
@@ -30,6 +32,7 @@ test("sections preserve text and stay under the limit", () => {
   assert.ok(sections.length > 1);
   assert.ok(sections.every(s => s.length <= 700));
   assert.equal(sections.join(" "), text);
+  assert.ok(splitScript("x".repeat(700) + ". Next sentence.").every(s => s.length <= 700));
 });
 test("WAV header and joined samples", async () => {
   const samples = joinSamples([Float32Array.of(0.5), Float32Array.of(-0.5)]);
@@ -86,4 +89,29 @@ test("backup disabled unless free-trial flag is set", async () => {
   });
   assert.equal(res.status, 502);
   assert.equal(count, 1);
+});
+test("private Fish voice can be created without a transcript", async () => {
+  const form = new FormData();
+  form.append("audio", new Blob([new Uint8Array(64)], { type: "audio/wav" }), "voice.wav");
+  form.append("consent", "true");
+  const res = await handle(req("/api/fish/clone", form), env, async (url, options) => {
+    assert.equal(url, "https://api.fish.audio/model");
+    assert.equal(options.body.get("visibility"), "private");
+    assert.equal(options.body.get("texts"), null);
+    return Response.json({ _id: "abcdef1234567890", state: "trained" });
+  });
+  assert.deepEqual(await res.json(), { id: "abcdef1234567890", state: "trained" });
+});
+test("saved voice generates without a recording or transcript", async () => {
+  const form = new FormData();
+  form.append("fishVoiceId", "abcdef1234567890");
+  form.append("text", "Hello again.");
+  form.append("consent", "true");
+  const res = await handle(req("/api/generate", form), env, async (url, options) => {
+    assert.equal(url, "https://api.fish.audio/v1/tts");
+    const bytes = new Uint8Array(await options.body.arrayBuffer());
+    assert.ok(new TextDecoder().decode(bytes).includes("reference_id"));
+    return new Response("audio");
+  });
+  assert.equal(res.headers.get("X-Voice-Provider"), "Fish Audio");
 });

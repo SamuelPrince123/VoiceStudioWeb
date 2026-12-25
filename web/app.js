@@ -1,6 +1,12 @@
 import { splitScript, wavFromSamples, decodeMono, joinSamples } from "./audio.js";
 const el = id => document.getElementById(id);
 const connectionStorage = "voice-studio-connection-v1";
+const voiceStorage = "voice-studio-fish-voice-v1";
+let activeVoiceId = "";
+try {
+  const savedVoice = localStorage.getItem(voiceStorage) || "";
+  if (/^[A-Za-z0-9_-]{8,80}$/.test(savedVoice)) activeVoiceId = savedVoice;
+} catch {}
 try {
   const saved = JSON.parse(localStorage.getItem(connectionStorage) || "null");
   if (saved) {
@@ -94,7 +100,8 @@ el("voice").onchange = async () => {
   el("preview").hidden = true;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   const file = el("voice").files[0];
-  if (!file) { message("voiceinfo", "No recording selected."); return; }
+  if (!file) { message("voiceinfo", activeVoiceId ? "Saved Fish voice selected." : "No recording selected.", activeVoiceId ? "good" : ""); return; }
+  activeVoiceId = "";
   message("voiceinfo", "Reading recording…");
   try {
     const result = await readRecording(file);
@@ -106,6 +113,32 @@ el("voice").onchange = async () => {
     message("voiceinfo", file.name + " · " + Math.round(result.duration) + " seconds · Ready", "good");
   } catch (e) { if (version === voiceVersion) message("voiceinfo", e.message, "error"); }
 };
+if (activeVoiceId) message("voiceinfo", "Saved Fish voice selected. Upload a file to create a different voice.", "good");
+async function ensureFishVoice() {
+  let state = "";
+  if (!activeVoiceId) {
+    const form = new FormData();
+    form.append("audio", voiceBlob, "voice.wav");
+    form.append("consent", "true");
+    message("voiceinfo", "Creating your private Fish voice…");
+    const result = await (await call("/api/fish/clone", { method: "POST", body: form })).json();
+    if (!result.id) throw new Error("Fish did not return a saved voice ID.");
+    activeVoiceId = result.id;
+    state = result.state || "";
+    try { localStorage.setItem(voiceStorage, activeVoiceId); } catch {}
+  }
+  for (let i = 0; i < 60; i++) {
+    if (state === "trained") {
+      message("voiceinfo", "Private Fish voice ready.", "good");
+      return activeVoiceId;
+    }
+    if (state === "failed") throw new Error("Fish could not create the voice. Check the Fish dashboard before retrying.");
+    message("voiceinfo", "Checking your private Fish voice · " + (i + 1) + " of 60…");
+    state = (await (await call("/api/fish/status?id=" + encodeURIComponent(activeVoiceId))).json()).state;
+    if (state !== "trained") await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  throw new Error("Your Fish voice is still processing. Try generating again later.");
+}
 el("script").oninput = () => { el("count").textContent = el("script").value.length.toLocaleString() + " characters"; };
 el("createClone").onclick = async () => {
   const button = el("createClone");
@@ -146,13 +179,8 @@ el("generate").onclick = async () => {
   let timer;
   try {
     connection();
-    if (!voiceBlob) throw new Error("Upload a valid voice recording first.");
-    const transcript = el("transcript").value.trim();
+    if (!voiceBlob && !activeVoiceId) throw new Error("Upload a valid voice recording first.");
     const script = el("script").value.trim();
-    if (!transcript) {
-      el("transcript").focus();
-      throw new Error("In ‘What did you say in the recording?’, type the exact words you spoke in the uploaded audio.");
-    }
     if (!script) throw new Error("Paste your narration script first.");
     if (!el("consent").checked) throw new Error("Confirm that this is your voice and you agree to processing.");
     const backup = el("enableBackup").checked;
@@ -172,14 +200,13 @@ el("generate").onclick = async () => {
       if (!stopRequested) message("status", "Generating section " + current + " of " + chunks.length + " · " + Math.floor((Date.now() - started) / 1000) + "s elapsed…");
     }, 1000);
     log("Preparing " + chunks.length + " section(s).");
-    const reference = voiceBlob;
+    const fishVoiceId = await ensureFishVoice();
     for (let i = 0; i < chunks.length; i++) {
       if (stopRequested) break;
       current = i + 1;
       message("status", "Generating section " + (i + 1) + " of " + chunks.length + "…");
       const form = new FormData();
-      form.append("audio", reference, "voice.wav");
-      form.append("transcript", transcript);
+      form.append("fishVoiceId", fishVoiceId);
       form.append("text", chunks[i]);
       form.append("consent", "true");
       form.append("allowFallback", String(backup));
