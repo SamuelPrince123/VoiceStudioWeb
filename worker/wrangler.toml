@@ -1,0 +1,9 @@
+name = "voice-studio-service"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Replace this with your GitHub Pages origin, without the repository name.
+ALLOWED_ORIGIN = "https://samuelprince123.github.io"
+# Enable only after confirming your Murf workspace is free-only with paid usage disabled.
+MURF_FREE_TRIAL_ONLY = "false"

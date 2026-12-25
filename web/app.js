@@ -1,0 +1,182 @@
+import { splitScript, wavFromSamples, decodeMono, joinSamples } from "./audio.js";
+const el = id => document.getElementById(id);
+let voiceBlob, previewUrl, outputUrl, running = false, stopRequested = false;
+let voiceVersion = 0;
+const message = (id, text, kind = "") => {
+  el(id).textContent = text;
+  el(id).className = "status" + (kind ? " " + kind : "");
+};
+function log(text) {
+  const item = document.createElement("li");
+  item.textContent = text;
+  el("log").append(item);
+  el("log").scrollTop = el("log").scrollHeight;
+}
+function progress(done, total) {
+  const percent = total ? Math.round(done * 100 / total) : 0;
+  el("bar").style.width = percent + "%";
+  el("progress").setAttribute("aria-valuenow", String(percent));
+  el("percent").textContent = percent + "% completed · " + done + " of " + total + " sections";
+}
+function publish(parts) {
+  if (!parts.length) return;
+  const blob = wavFromSamples(joinSamples(parts));
+  outputUrl = URL.createObjectURL(blob);
+  el("output").src = outputUrl; el("output").hidden = false;
+  el("download").href = outputUrl; el("download").hidden = false;
+}
+function connection() {
+  let url;
+  try { url = new URL(el("endpoint").value.trim()); } catch { throw new Error("Enter your service address in Connection settings."); }
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)))
+    throw new Error("Use an HTTPS service address.");
+  if (url.username || url.password || url.search || url.hash) throw new Error("Use the service address without extra credentials or query text.");
+  const code = el("access").value.trim();
+  if (!code) throw new Error("Enter your access code in Connection settings.");
+  return { base: url.href.replace(/\/$/, ""), code };
+}
+async function call(path, options = {}) {
+  const { base, code } = connection();
+  const response = await fetch(base + path, { ...options, headers: { "X-App-Code": code } });
+  if (!response.ok) {
+    let detail = "";
+    try { detail = (await response.json()).error || ""; } catch {}
+    throw new Error(detail || "Service returned HTTP " + response.status + ".");
+  }
+  return response;
+}
+el("test").onclick = async () => {
+  el("test").disabled = true;
+  message("connection", "Checking connection…");
+  try {
+    const data = await (await call("/api/status")).json();
+    if (!data.fish) throw new Error("Service connected, but the Fish Audio key is missing.");
+    message("connection", "Service connected. Fish key configured. " + (data.murf ? "Backup configured." : "Backup not configured."), "good");
+  } catch (e) { message("connection", e.message, "error"); }
+  finally { el("test").disabled = false; }
+};
+async function readRecording(file, minSeconds = 10) {
+  if (!file) throw new Error("Choose a recording first.");
+  if (file.size > 8 * 1024 * 1024) throw new Error("Audio must be 8 MB or smaller.");
+  const context = new AudioContext();
+  let decoded;
+  try { decoded = await context.decodeAudioData(await file.arrayBuffer()); }
+  catch { throw new Error("This audio file could not be read. Try a WAV or MP3 file."); }
+  finally { await context.close(); }
+  if (decoded.duration < minSeconds || decoded.duration > 120) throw new Error("Recording must be " + minSeconds + "–120 seconds long.");
+  const samples = await decodeMono(await file.arrayBuffer());
+  let peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  if (peak < 0.005) throw new Error("This recording is nearly silent. Try a clearer recording.");
+  return { blob: wavFromSamples(samples), duration: decoded.duration };
+}
+el("voice").onchange = async () => {
+  const version = ++voiceVersion;
+  voiceBlob = undefined;
+  el("preview").hidden = true;
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  const file = el("voice").files[0];
+  if (!file) { message("voiceinfo", "No recording selected."); return; }
+  message("voiceinfo", "Reading recording…");
+  try {
+    const result = await readRecording(file);
+    if (version !== voiceVersion) return;
+    voiceBlob = result.blob;
+    previewUrl = URL.createObjectURL(voiceBlob);
+    el("preview").src = previewUrl;
+    el("preview").hidden = false;
+    message("voiceinfo", file.name + " · " + Math.round(result.duration) + " seconds · Ready", "good");
+  } catch (e) { if (version === voiceVersion) message("voiceinfo", e.message, "error"); }
+};
+el("script").oninput = () => { el("count").textContent = el("script").value.length.toLocaleString() + " characters"; };
+el("createClone").onclick = async () => {
+  const button = el("createClone");
+  button.disabled = true;
+  try {
+    connection();
+    if (!voiceBlob) throw new Error("Upload your voice recording first.");
+    if (!el("consent").checked || !el("enableBackup").checked) throw new Error("Check both voice consent and backup permission first.");
+    const file = el("consentFile").files[0];
+    if (!file || file.size > 5 * 1024 * 1024) throw new Error("Choose a consent recording under 5 MB.");
+    const form = new FormData();
+    form.append("audio", voiceBlob, "voice.wav");
+    form.append("consentAudio", file, file.name);
+    form.append("consent", "true");
+    message("cloneStatus", "Sending recordings to Murf…");
+    const created = await (await call("/api/murf/clone", { method: "POST", body: form })).json();
+    if (!created.requestId) throw new Error("Murf did not return a request ID.");
+    for (let i = 0; i < 60; i++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      message("cloneStatus", "Waiting for Murf to create the voice · check " + (i + 1) + " of 60…");
+      const result = await (await call("/api/murf/status?requestId=" + encodeURIComponent(created.requestId))).json();
+      if (result.status === "COMPLETED" && result.voiceId) {
+        el("murfId").value = result.voiceId;
+        message("cloneStatus", "Backup voice is ready.", "good");
+        return;
+      }
+      if (result.status === "FAILED") throw new Error("Murf could not create the voice. Check your Murf account.");
+    }
+    throw new Error("Murf is still processing. Check your Murf dashboard for the voice ID.");
+  } catch (e) { message("cloneStatus", e.message, "error"); }
+  finally { button.disabled = false; }
+};
+el("stop").onclick = () => { stopRequested = true; message("status", "Stopping after the current section…"); };
+el("generate").onclick = async () => {
+  if (running) return;
+  const parts = [];
+  let timer;
+  try {
+    connection();
+    if (!voiceBlob) throw new Error("Upload a valid voice recording first.");
+    const transcript = el("transcript").value.trim();
+    const script = el("script").value.trim();
+    if (!transcript) throw new Error("Type the words spoken in your recording.");
+    if (!script) throw new Error("Paste your narration script first.");
+    if (!el("consent").checked) throw new Error("Confirm that this is your voice and you agree to processing.");
+    const backup = el("enableBackup").checked;
+    const murfId = el("murfId").value.trim();
+    if (backup && !/^cln_[A-Za-z0-9_-]+$/.test(murfId)) throw new Error("Set up a Murf backup voice or turn backup off.");
+    const chunks = splitScript(script);
+    running = true; stopRequested = false;
+    el("generate").disabled = true; el("stop").disabled = false;
+    el("log").replaceChildren();
+    el("output").hidden = true; el("download").hidden = true;
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
+    progress(0, chunks.length);
+    el("progress").classList.add("busy");
+    const started = Date.now();
+    let current = 1;
+    timer = setInterval(() => {
+      if (!stopRequested) message("status", "Generating section " + current + " of " + chunks.length + " · " + Math.floor((Date.now() - started) / 1000) + "s elapsed…");
+    }, 1000);
+    log("Preparing " + chunks.length + " section(s).");
+    const reference = voiceBlob;
+    for (let i = 0; i < chunks.length; i++) {
+      if (stopRequested) break;
+      current = i + 1;
+      message("status", "Generating section " + (i + 1) + " of " + chunks.length + "…");
+      const form = new FormData();
+      form.append("audio", reference, "voice.wav");
+      form.append("transcript", transcript);
+      form.append("text", chunks[i]);
+      form.append("consent", "true");
+      form.append("allowFallback", String(backup));
+      if (backup) form.append("murfVoiceId", murfId);
+      const response = await call("/api/generate", { method: "POST", body: form });
+      const samples = await decodeMono(await response.arrayBuffer());
+      parts.push(samples);
+      progress(i + 1, chunks.length);
+      log("Section " + (i + 1) + " complete · " + (response.headers.get("X-Voice-Provider") || "voice service"));
+    }
+    publish(parts);
+    message("status", stopRequested ? "Stopped. Completed sections are available below." : "Narration is ready to play and download.", stopRequested ? "" : "good");
+  } catch (e) {
+    if (parts.length) publish(parts);
+    message("status", e.message + (parts.length ? " Completed sections are available below." : ""), "error");
+    log("Generation stopped: " + e.message);
+  }
+  finally {
+    clearInterval(timer); el("progress").classList.remove("busy");
+    running = false; el("generate").disabled = false; el("stop").disabled = true;
+  }
+};

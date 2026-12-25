@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice Studio · Narration workspace</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="top"><div class="shell nav"><div class="brand"><span class="mark" aria-hidden="true">≋</span> Voice Studio</div><span class="pill"><i></i> Narration workspace</span></div></header>
+  <main class="shell">
+    <section class="hero"><div class="eyebrow">PERSONAL AUDIO STUDIO</div><h1>Your words, in your voice.</h1><p>Upload a recording of your own voice, add your script, and create a downloadable narration.</p><div class="wave" aria-hidden="true"></div></section>
+    <details class="card settings" id="settings" open><summary><span>Connection settings</span><span class="hint">Set up your private service</span></summary>
+      <p>Enter your deployed Worker address and personal access code. These stay in this open page only.</p>
+      <label for="endpoint">Service address</label><input id="endpoint" type="url" placeholder="https://your-worker.your-name.workers.dev" autocomplete="off">
+      <label for="access">Access code</label><input id="access" type="password" autocomplete="off" placeholder="Your Worker access code">
+      <button id="test" class="secondary" type="button">Test connection</button><p id="connection" role="status" class="status">Not connected yet.</p>
+    </details>
+    <div class="grid">
+      <section class="card"><div class="sectionhead"><span class="step">01</span><div><div class="eyebrow">VOICE</div><h2>Upload your recording</h2></div></div>
+        <p>Use a clear recording of yourself speaking. Aim for 10–120 seconds with little background noise.</p>
+        <label class="drop" for="voice"><span class="upload" aria-hidden="true">↑</span><strong>Choose an audio file</strong><span>WAV, MP3 or other browser-supported audio · up to 8 MB</span></label>
+        <input id="voice" type="file" accept="audio/*,.wav,.mp3,.flac" class="fileinput"><p id="voiceinfo" class="status" role="status">No recording selected.</p><audio id="preview" controls hidden></audio>
+        <label for="transcript">What did you say in the recording?</label><textarea id="transcript" rows="3" placeholder="Type the exact words spoken in your recording."></textarea>
+      </section>
+      <section class="card"><div class="sectionhead"><span class="step">02</span><div><div class="eyebrow">SCRIPT</div><h2>Write your narration</h2></div></div>
+        <p>Paste the text you want spoken. Longer scripts are generated in sections automatically.</p>
+        <label for="script">Narration script</label><textarea id="script" rows="12" maxlength="30000" placeholder="Paste your script here…"></textarea><div id="count" class="counter">0 characters</div>
+        <label class="check"><input id="consent" type="checkbox"> <span>This is my voice, and I agree to send the recording and script to the selected voice service for processing.</span></label>
+      </section>
+    </div>
+    <details class="card settings" id="backup"><summary><span>Optional backup voice service</span><span class="hint">Murf trial setup</span></summary>
+      <p>Backup requires a separately configured Murf account and a voice created there. Check your trial limits and disable paid usage first. The voices may sound different.</p>
+      <label class="check"><input id="enableBackup" type="checkbox"> <span>Allow my script to be sent to Murf if Fish Audio is unavailable.</span></label>
+      <label for="consentFile">Consent recording</label><p>Record yourself saying exactly “This is my own voice, and I consent to Murf using this recording to create an AI clone of my voice.”</p>
+      <input id="consentFile" type="file" accept="audio/*,.wav,.mp3,.flac">
+      <button id="createClone" type="button" class="secondary">Create backup from my uploaded voice</button>
+      <label for="murfId">Existing Murf clone ID, if you already have one</label><input id="murfId" placeholder="cln_…" autocomplete="off">
+      <p id="cloneStatus" class="status" role="status">Backup is off by default.</p>
+    </details>
+    <section class="card result"><div class="sectionhead"><span class="step">03</span><div><div class="eyebrow">OUTPUT</div><h2>Generate audio</h2></div></div>
+      <div class="actions"><button id="generate" type="button">Generate narration</button><button id="stop" class="secondary" type="button" disabled>Stop after section</button></div>
+      <div class="track" role="progressbar" aria-label="Completed sections" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="bar"></div></div>
+      <div id="percent" class="counter">0% completed</div>
+      <p id="status" role="status" class="status">Ready when you are.</p><ol id="log" class="log" aria-label="Activity log"></ol>
+      <audio id="output" controls hidden></audio><a id="download" class="download" hidden download="narration.wav">Download narration</a>
+    </section>
+    <footer>Voice Studio · Your recordings are sent to the configured service only when you request generation or backup setup.</footer>
+  </main><script src="./app.js" type="module"></script>
+</body></html>
