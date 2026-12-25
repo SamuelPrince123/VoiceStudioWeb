@@ -12,21 +12,13 @@ el("enableBackup").onchange = persistBackup;
 if (location.hash === "#sixtySetup") el("sixtySetup").open = true;
 if (location.hash === "#backup") el("backup").open = true;
 const sixtyStorage = "voice-studio-sixty-v1";
+const SAMUEL_SIXTY_VOICE_ID = "e923c856-0697-4221-b76a-926d611ab77c";
+el("sixtyId").value = SAMUEL_SIXTY_VOICE_ID;
+el("enableSixty").checked = true;
 try {
-  const saved = JSON.parse(localStorage.getItem(sixtyStorage) || "{}");
-  el("sixtyId").value = saved.id || "";
-  el("enableSixty").checked = Boolean(saved.id);
-  localStorage.setItem(sixtyStorage, JSON.stringify({ id: saved.id || "", enabled: Boolean(saved.id) }));
+  localStorage.setItem(sixtyStorage, JSON.stringify({ id: SAMUEL_SIXTY_VOICE_ID, enabled: true }));
 } catch {}
-function saveSixty() {
-  const id = el("sixtyId").value.trim(), enabled = /^[A-Za-z0-9_-]{1,160}$/.test(id);
-  el("enableSixty").checked = enabled;
-  try { localStorage.setItem(sixtyStorage, JSON.stringify({ id, enabled })); } catch {}
-  el("sixtyStatus").textContent = enabled && id ? "60dB voice saved for this browser." : "60dB backup is off or needs a voice ID.";
-}
-el("sixtyId").oninput = saveSixty;
-saveSixty();
-el("enableSixty").onchange = saveSixty;
+el("sixtyStatus").textContent = "Samuel voice is built in. 60dB will be tried automatically when configured.";
 const connectionStorage = "voice-studio-connection-v1";
 const voiceStorage = "voice-studio-fish-voice-v1";
 let activeVoiceId = "";
