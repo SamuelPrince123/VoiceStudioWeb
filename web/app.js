@@ -4,9 +4,10 @@ import { readBackup, saveBackup, readRouting, cooling, recordRoute } from "./rou
 const el = id => document.getElementById(id);
 const backupSettings = readBackup();
 el("murfId").value = backupSettings.id || "";
-el("enableBackup").checked = Boolean(backupSettings.enabled);
+el("enableBackup").checked = /^cln_[A-Za-z0-9_-]+$/.test(backupSettings.id || "");
+saveBackup(backupSettings.id || "", el("enableBackup").checked);
 const persistBackup = () => saveBackup(el("murfId").value.trim(), el("enableBackup").checked);
-el("murfId").onchange = persistBackup;
+el("murfId").oninput = () => { el("enableBackup").checked = /^cln_[A-Za-z0-9_-]+$/.test(el("murfId").value.trim()); persistBackup(); };
 el("enableBackup").onchange = persistBackup;
 if (location.hash === "#sixtySetup") el("sixtySetup").open = true;
 if (location.hash === "#backup") el("backup").open = true;
@@ -14,14 +15,17 @@ const sixtyStorage = "voice-studio-sixty-v1";
 try {
   const saved = JSON.parse(localStorage.getItem(sixtyStorage) || "{}");
   el("sixtyId").value = saved.id || "";
-  el("enableSixty").checked = Boolean(saved.enabled);
+  el("enableSixty").checked = Boolean(saved.id);
+  localStorage.setItem(sixtyStorage, JSON.stringify({ id: saved.id || "", enabled: Boolean(saved.id) }));
 } catch {}
 function saveSixty() {
-  const id = el("sixtyId").value.trim(), enabled = el("enableSixty").checked;
+  const id = el("sixtyId").value.trim(), enabled = /^[A-Za-z0-9_-]{1,160}$/.test(id);
+  el("enableSixty").checked = enabled;
   try { localStorage.setItem(sixtyStorage, JSON.stringify({ id, enabled })); } catch {}
   el("sixtyStatus").textContent = enabled && id ? "60dB voice saved for this browser." : "60dB backup is off or needs a voice ID.";
 }
-el("sixtyId").onchange = saveSixty;
+el("sixtyId").oninput = saveSixty;
+saveSixty();
 el("enableSixty").onchange = saveSixty;
 const connectionStorage = "voice-studio-connection-v1";
 const voiceStorage = "voice-studio-fish-voice-v1";
@@ -125,7 +129,7 @@ async function loadVoice(file, name = "Guided recording") {
   const version = ++voiceVersion;
   voiceBlob = undefined;
   activeVoiceId = "";
-  el("guidedMatch").checked = false;
+  el("guidedMatch").checked = true;
   el("preview").hidden = true;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   if (!file) { message("voiceinfo", "No recording selected."); return; }
@@ -185,7 +189,7 @@ el("recordVoice").onclick = async () => {
       stopMicrophone();
       message("recordStatus", "Recording stopped.");
       await loadVoice(new Blob(chunks, { type }), "Guided recording");
-      if (voiceBlob) message("recordStatus", "Listen to the sample, then confirm it matches the passage.", "good");
+      if (voiceBlob) message("recordStatus", "Recording ready. Make sure it matches the displayed passage.", "good");
     };
     recorder.start();
     const started = Date.now();
@@ -237,9 +241,10 @@ el("checkMurf").onclick = async () => {
     message("cloneStatus", describeMurfAttempt(result), result.status === "FAILED" ? "error" : "");
     if (result.status === "COMPLETED" && result.voiceId) {
       el("murfId").value = result.voiceId;
+      el("enableBackup").checked = true;
       persistBackup();
       pendingMurf("");
-      message("cloneStatus", "Your completed Murf voice was saved. Enable backup permission if needed.", "good");
+      message("cloneStatus", "Your completed Murf voice was saved.", "good");
     }
   } catch (e) { message("cloneStatus", e.message, "error"); }
   finally { el("checkMurf").disabled = false; }
@@ -268,10 +273,11 @@ el("useMurf").onclick = () => {
   const id = el("murfList").value;
   if (!/^cln_[A-Za-z0-9_-]+$/.test(id)) return;
   el("murfId").value = id;
+  el("enableBackup").checked = true;
   persistBackup();
   pendingMurf("");
   el("murfPicker").hidden = true;
-  message("cloneStatus", "Murf voice selected and saved. Enable backup permission if it is not checked.", "good");
+  message("cloneStatus", "Murf voice selected and saved.", "good");
 };
 el("createClone").onclick = async () => {
   const button = el("createClone");
@@ -279,7 +285,7 @@ el("createClone").onclick = async () => {
   try {
     connection();
     if (!voiceBlob && !pendingMurf()) throw new Error("Upload your voice recording first.");
-    if (!el("consent").checked || !el("enableBackup").checked) throw new Error("Check both voice consent and backup permission first.");
+    
     let requestId = pendingMurf();
     if (!requestId) {
       const file = el("consentFile").files[0];
@@ -303,6 +309,7 @@ el("createClone").onclick = async () => {
       })).json();
       if (result.status === "COMPLETED" && result.voiceId) {
         el("murfId").value = result.voiceId;
+        el("enableBackup").checked = true;
         persistBackup();
         pendingMurf("");
         message("cloneStatus", "Backup voice is ready.", "good");
@@ -326,13 +333,11 @@ el("generate").onclick = async () => {
     connection();
     const script = el("script").value.trim();
     if (!script) throw new Error("Paste your narration script first.");
-    if (!el("consent").checked) throw new Error("Confirm that this is your voice and you agree to processing.");
     const sixty = el("enableSixty").checked;
     const sixtyId = el("sixtyId").value.trim();
     if (sixty && !/^[A-Za-z0-9_-]{1,160}$/.test(sixtyId)) throw new Error("Enter your 60dB cloned voice ID or turn its backup off.");
-    const backup = el("enableBackup").checked;
+    const backup = /^cln_[A-Za-z0-9_-]+$/.test(el("murfId").value.trim());
     const murfId = el("murfId").value.trim();
-    if (backup && !/^cln_[A-Za-z0-9_-]+$/.test(murfId)) throw new Error("Set up a Murf backup voice or turn backup off.");
     if (!voiceBlob && !activeVoiceId && !backup && !sixty) throw new Error("Upload a valid voice recording first.");
     const chunks = splitScript(script);
     running = true; stopRequested = false;
@@ -349,8 +354,6 @@ el("generate").onclick = async () => {
     }, 1000);
     log("Preparing " + chunks.length + " section(s).");
     let fishVoiceId = activeVoiceId, fishCreateStatus = -1, backupOnly = false;
-    if (!fishVoiceId && voiceBlob && !el("guidedMatch").checked)
-      throw new Error("Confirm that your recording matches the displayed passage.");
     if (el("saveSample").checked && voiceBlob && el("guidedMatch").checked) {
       try {
         await saveSample(voiceBlob);
@@ -359,7 +362,7 @@ el("generate").onclick = async () => {
     }
     if (!fishVoiceId && (backup || sixty) && cooling("fish")) {
       backupOnly = true;
-      fishCreateStatus = ({ clone_denied: 403, payment_limit: 402, rate_limit: 429, unavailable: 503 })[readRouting().cooldowns.fish.reason] ?? 503;
+      fishCreateStatus = ({ clone_denied: 403, access_denied: 403, payment_limit: 402, rate_limit: 429, unavailable: 503 })[readRouting().cooldowns.fish.reason] ?? 503;
       log("Fish is in a retry pause. Trying the configured backup voice.");
     } else if (!voiceBlob && !fishVoiceId && (backup || sixty)) {
       backupOnly = true;

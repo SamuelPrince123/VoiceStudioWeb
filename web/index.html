@@ -25,28 +25,28 @@
         <p id="recordStatus" role="status" class="status">Microphone is off.</p>
         <label class="drop" for="voice"><span class="upload" aria-hidden="true">↑</span><strong>Upload a guided recording</strong><span>WAV, MP3 or other browser-supported audio · up to 8 MB</span></label>
         <input id="voice" type="file" accept="audio/*,.wav,.mp3,.flac" class="fileinput"><p id="voiceinfo" class="status" role="status">No recording selected.</p><audio id="preview" controls hidden></audio>
-        <label class="check"><input id="guidedMatch" type="checkbox"> <span>My recording contains the passage above, spoken by me.</span></label>
-        <label class="check"><input id="saveSample" type="checkbox"> <span>Save this sample in this browser on this device for next time.</span></label>
+        <input id="guidedMatch" type="checkbox" checked hidden>
+        <input id="saveSample" type="checkbox" checked hidden><p>Your sample is saved on this device when you generate. Use Forget saved sample to remove it.</p>
         <button id="clearSample" type="button" class="secondary">Forget saved sample</button>
         <p id="sampleStatus" role="status" class="status">Fish uses the sample directly for narration. No saved Fish voice is created.</p>
       </section>
       <section class="card"><div class="sectionhead"><span class="step">02</span><div><div class="eyebrow">SCRIPT</div><h2>Write your narration</h2></div></div>
         <p>Paste the text you want spoken. Longer scripts are generated in sections automatically.</p>
         <label for="script">Narration script</label><textarea id="script" rows="12" maxlength="30000" placeholder="Paste your script here…"></textarea><div id="count" class="counter">0 characters</div>
-        <label class="check"><input id="consent" type="checkbox"> <span>This is my voice. I agree to generate speech with Fish Audio using my recording as a reference.</span></label>
+        <input id="consent" type="checkbox" checked hidden><p>Generate narration sends your script and, when needed, your voice sample to the configured voice services in order. Use only your own voice and a sample that matches the passage above.</p>
       </section>
     </div>
     <details class="card settings" id="sixtySetup"><summary><span>60dB backup voice</span><span class="hint">Second in line</span></summary>
       <p>Create your own instant voice clone at <a class="textlink" href="https://60db.ai/voice-cloning" target="_blank" rel="noopener">60dB Voice Cloning</a>. Copy its voice ID from your 60dB account. Your Fish voice ID cannot be reused here.</p>
       <p>Get an API key at <a class="textlink" href="https://app.60db.ai/" target="_blank" rel="noopener">60dB account</a>. In <a class="textlink" href="https://vercel.com/samuelprince123s-projects/voicestudioweb-vercel-service/settings/environment-variables" target="_blank" rel="noopener">Vercel settings</a>, add SIXTYDB_API_KEY and SIXTYDB_FREE_ONLY set to true. Redeploy after saving. Keep paid upgrades and top-ups off if you want free use only.</p>
       <label for="sixtyId">60dB cloned voice ID</label><input id="sixtyId" autocomplete="off" placeholder="Your 60dB voice ID">
-      <label class="check"><input id="enableSixty" type="checkbox"> <span>Allow my script to be sent to 60dB when Fish cannot generate.</span></label>
+      <input id="enableSixty" type="checkbox" hidden><p>60dB is used automatically when its voice ID and service are configured.</p>
       <p id="sixtyStatus" role="status" class="status">60dB backup is off.</p>
     </details>
     <details class="card settings" id="backup"><summary><span>Optional backup voice service</span><span class="hint">Murf trial setup</span></summary>
       <p>Backup requires a separately configured Murf account and a voice created there. Check your trial limits and disable paid usage first. The voices may sound different.</p>
       <p>Get a key from <a class="textlink" href="https://murf.ai/api" target="_blank" rel="noopener">Murf API</a>. In your <a class="textlink" href="https://vercel.com/samuelprince123s-projects/voicestudioweb-vercel-service/settings/environment-variables" target="_blank" rel="noopener">Vercel environment settings</a>, add MURF_API_KEY and set MURF_FREE_TRIAL_ONLY to true only after confirming paid usage is disabled. Redeploy, then upload your recording again to create the backup voice.</p>
-      <label class="check"><input id="enableBackup" type="checkbox"> <span>Allow my script to be sent to Murf if Fish Audio is unavailable.</span></label>
+      <input id="enableBackup" type="checkbox" hidden><p>Murf is used automatically after 60dB when a valid clone ID and service are configured.</p>
       <label for="consentFile">Consent recording</label><p>Record yourself saying exactly “This is my own voice, and I consent to Murf using this recording to create an AI clone of my voice.”</p>
       <input id="consentFile" type="file" accept="audio/*,.wav,.mp3,.flac">
       <button id="createClone" type="button" class="secondary">Create backup from my uploaded voice</button>
@@ -57,7 +57,7 @@
         <button id="useMurf" type="button" class="secondary">Use selected voice</button>
       </div>
       <label for="murfId">Existing Murf clone ID, if you already have one</label><input id="murfId" placeholder="cln_…" autocomplete="off">
-      <p id="cloneStatus" class="status" role="status">Backup is off by default.</p>
+      <p id="cloneStatus" class="status" role="status">Murf is used automatically when configured.</p>
     </details>
     <section class="card result"><div class="sectionhead"><span class="step">03</span><div><div class="eyebrow">OUTPUT</div><h2>Generate audio</h2></div></div>
       <div class="actions"><button id="generate" type="button">Generate narration</button><button id="stop" class="secondary" type="button" disabled>Stop after section</button></div>

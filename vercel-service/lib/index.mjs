@@ -175,8 +175,8 @@ async function route(request, env, fetcher) {
       trace.push({ provider: "fish", outcome: "success", status: fish.status });
       return audioResponse(fish, "Fish Audio", trace);
     }
-    trace.push({ provider: "fish", outcome: outcome(fish.status), status: fish.status, retryAfter: retrySeconds(fish) });
-    retryable = [402, 429, 502, 503, 504].includes(fish.status);
+    trace.push({ provider: "fish", outcome: fish.status === 403 ? "access_denied" : outcome(fish.status), status: fish.status, retryAfter: retrySeconds(fish) });
+    retryable = [402, 403, 429, 502, 503, 504].includes(fish.status);
   } catch {
     trace.push({ provider: "fish", outcome: "unavailable", status: 0 });
     retryable = true;
