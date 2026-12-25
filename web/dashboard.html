@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Provider Dashboard · Voice Studio</title><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="top"><div class="shell nav"><div class="brand"><span class="mark" aria-hidden="true">≋</span> Voice Studio</div><a class="pill" href="./index.html">← Narration studio</a></div></header>
+  <main class="shell">
+    <section class="hero"><div class="eyebrow">PROVIDER ROUTING</div><h1>Service dashboard</h1><p>Track the voice models used in this browser and see what happens when a service reaches a limit.</p></section>
+    <section class="card"><div class="eyebrow">NEXT REQUEST</div><h2 id="next">Checking configuration…</h2><p id="policy">Fish Audio is the primary service. A configured Murf clone can take over on a limit or temporary outage.</p>
+      <div class="dashboard-actions"><button id="refresh" type="button">Refresh status</button><button id="reset" class="secondary" type="button">Clear retry pauses</button><a class="textlink" href="./index.html#backup">Set up backup</a></div>
+      <p id="connectionState" class="status" role="status"></p>
+    </section>
+    <section class="card"><div class="eyebrow">VOICE SERVICES</div><h2>Provider status</h2>
+      <div class="provider-grid">
+        <article class="provider-card"><span id="fishBadge" class="badge">Checking</span><h3>Fish Audio</h3><p>Primary · S3 Pro Free</p><p id="fishLast">No requests observed.</p><a class="textlink" href="https://fish.audio/app/developers/" target="_blank" rel="noopener">Fish account usage ↗</a></article>
+        <article class="provider-card"><span id="murfBadge" class="badge">Checking</span><h3>Murf</h3><p>Backup · Falcon 2.1</p><p id="murfLast">No requests observed.</p><a class="textlink" href="https://murf.ai/api" target="_blank" rel="noopener">Murf API account ↗</a></article>
+      </div>
+      <p>Statuses reflect this browser's last requests and saved configuration. Exact remaining credits are not available here. Check each provider's account page for billing and allowances.</p>
+    </section>
+    <section class="card"><div class="eyebrow">ACTIVITY</div><h2>Routing history</h2><p>Recent section attempts on this browser. Script text and recordings are not saved in this history.</p><ol id="history" class="history"></ol></section>
+    <footer>Switching voices can change the sound between sections. Backup requires a configured free-trial Murf clone.</footer>
+  </main><script type="module" src="./dashboard.js"></script>
+</body></html>

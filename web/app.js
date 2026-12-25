@@ -1,5 +1,13 @@
 import { splitScript, wavFromSamples, decodeMono, joinSamples } from "./audio.js";
+import { readBackup, saveBackup, cooling, recordRoute } from "./routing.js";
 const el = id => document.getElementById(id);
+const backupSettings = readBackup();
+el("murfId").value = backupSettings.id || "";
+el("enableBackup").checked = Boolean(backupSettings.enabled);
+const persistBackup = () => saveBackup(el("murfId").value.trim(), el("enableBackup").checked);
+el("murfId").onchange = persistBackup;
+el("enableBackup").onchange = persistBackup;
+if (location.hash === "#backup") el("backup").open = true;
 const connectionStorage = "voice-studio-connection-v1";
 const voiceStorage = "voice-studio-fish-voice-v1";
 let activeVoiceId = "";
@@ -56,9 +64,10 @@ function connection() {
   if (!code) throw new Error("Enter your access code in Connection settings.");
   return { base: url.href.replace(/\/$/, ""), code };
 }
-async function call(path, options = {}) {
+async function call(path, options = {}, section = 0) {
   const { base, code } = connection();
   const response = await fetch(base + path, { ...options, headers: { "X-App-Code": code } });
+  if (path === "/api/generate") recordRoute(response, section);
   if (!response.ok) {
     let detail = "";
     try { detail = (await response.json()).error || ""; } catch {}
@@ -163,6 +172,7 @@ el("createClone").onclick = async () => {
       const result = await (await call("/api/murf/status?requestId=" + encodeURIComponent(created.requestId))).json();
       if (result.status === "COMPLETED" && result.voiceId) {
         el("murfId").value = result.voiceId;
+        persistBackup();
         message("cloneStatus", "Backup voice is ready.", "good");
         return;
       }
@@ -210,8 +220,14 @@ el("generate").onclick = async () => {
       form.append("text", chunks[i]);
       form.append("consent", "true");
       form.append("allowFallback", String(backup));
-      if (backup) form.append("murfVoiceId", murfId);
-      const response = await call("/api/generate", { method: "POST", body: form });
+      if (cooling("fish") && (!backup || cooling("murf")))
+        throw new Error("Voice services are in a retry pause. Open the provider dashboard for the next retry time.");
+      if (backup) {
+        form.append("murfVoiceId", murfId);
+        if (cooling("fish") && !cooling("murf")) form.append("skipFish", "true");
+        if (cooling("murf")) form.set("allowFallback", "false");
+      }
+      const response = await call("/api/generate", { method: "POST", body: form }, i + 1);
       const samples = await decodeMono(await response.arrayBuffer());
       parts.push(samples);
       progress(i + 1, chunks.length);

@@ -7,10 +7,26 @@ const backupReady = env => Boolean(env.MURF_API_KEY && env.MURF_FREE_TRIAL_ONLY 
 const validVoice = id => /^cln_[A-Za-z0-9_-]{1,120}$/.test(id || "");
 const validRequest = id => /^req_[A-Za-z0-9_-]{1,120}$/.test(id || "");
 const validFishVoice = id => /^[A-Za-z0-9_-]{8,80}$/.test(id || "");
-function audioResponse(upstream, provider) {
-  return new Response(upstream.body, { headers: {
+function traced(response, trace) {
+  const headers = new Headers(response.headers);
+  headers.set("X-Voice-Route", encodeURIComponent(JSON.stringify(trace)));
+  return new Response(response.body, { status: response.status, headers });
+}
+function audioResponse(upstream, provider, trace) {
+  return traced(new Response(upstream.body, { headers: {
     "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Voice-Provider": provider
-  } });
+  } }), trace);
+}
+function outcome(status) {
+  if (status === 402) return "payment_limit";
+  if (status === 429) return "rate_limit";
+  if (status === 401 || status === 403) return "credentials";
+  if (status >= 500 || status === 0) return "unavailable";
+  return "error";
+}
+function retrySeconds(response) {
+  const seconds = Number(response?.headers.get("Retry-After"));
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(300, Math.ceil(seconds)) : 0;
 }
 async function route(request, env, fetcher) {
   const url = new URL(request.url);
@@ -98,33 +114,47 @@ async function route(request, env, fetcher) {
   if (!text || text.length > 700 || (!fishVoiceId && !transcript) || transcript.length > 12000)
     return json({ error: "Check the script section and recording transcript lengths." }, 400);
   const allowBackup = form.get("allowFallback") === "true" && backupReady(env) && validVoice(form.get("murfVoiceId"));
-  let fish;
-  try {
+  const trace = [];
+  let fish, retryable = false;
+  if (allowBackup && form.get("skipFish") === "true") {
+    trace.push({ provider: "fish", outcome: "cooldown", status: 0 });
+    retryable = true;
+  } else try {
     const payload = fishVoiceId
       ? { text, format: "wav", reference_id: fishVoiceId }
       : { text, format: "wav", references: [{ audio: new Uint8Array(await audio.arrayBuffer()), text: transcript }] };
-    const body = pack(payload);
     fish = await fetcher("https://api.fish.audio/v1/tts", {
       method: "POST", headers: { Authorization: "Bearer " + env.FISH_API_KEY, model: "s3-pro-free", "Content-Type": "application/msgpack" },
-      body, signal: AbortSignal.timeout(90000)
+      body: pack(payload), signal: AbortSignal.timeout(90000)
     });
-    if (fish.ok) return audioResponse(fish, "Fish Audio");
+    if (fish.ok) {
+      trace.push({ provider: "fish", outcome: "success", status: fish.status });
+      return audioResponse(fish, "Fish Audio", trace);
+    }
+    trace.push({ provider: "fish", outcome: outcome(fish.status), status: fish.status, retryAfter: retrySeconds(fish) });
+    retryable = [402, 429, 502, 503, 504].includes(fish.status);
   } catch {
-    if (!allowBackup) return json({ error: "Fish Audio did not respond. Try again later." }, 503);
+    trace.push({ provider: "fish", outcome: "unavailable", status: 0 });
+    retryable = true;
   }
-  const retryable = !fish || [402, 429, 502, 503, 504].includes(fish.status);
   if (!allowBackup || !retryable) {
     const status = fish ? fish.status : 503;
-    return json({ error: "Fish Audio could not generate this section (HTTP " + status + "). " +
-      (status === 429 || status === 402 ? "Free allowance may be exhausted." : "Check your API setup or try again later.") }, 502);
+    return traced(json({ error: "Fish Audio could not generate this section (HTTP " + status + "). " +
+      (status === 429 ? "The rate or concurrency limit was reached." : status === 402 ? "The provider reported a payment or spend limit." : "Check your API setup or try again later.") }, 502), trace);
   }
-  const murf = await fetcher("https://api.murf.ai/v1/speech/stream", {
-    method: "POST", headers: { "api-key": env.MURF_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ voiceId: form.get("murfVoiceId"), text, model: "falcon-2.1" }),
-    signal: AbortSignal.timeout(90000)
-  });
-  if (!murf.ok) return json({ error: "Backup service could not generate this section (HTTP " + murf.status + "). Check your Murf trial." }, 502);
-  return audioResponse(murf, "Murf backup");
+  try {
+    const murf = await fetcher("https://api.murf.ai/v1/speech/stream", {
+      method: "POST", headers: { "api-key": env.MURF_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ voiceId: form.get("murfVoiceId"), text, model: "falcon-2.1" }),
+      signal: AbortSignal.timeout(90000)
+    });
+    trace.push({ provider: "murf", outcome: murf.ok ? "success" : outcome(murf.status), status: murf.status, retryAfter: retrySeconds(murf) });
+    if (!murf.ok) return traced(json({ error: "Murf backup could not generate this section (HTTP " + murf.status + "). Check your Murf trial." }, 502), trace);
+    return audioResponse(murf, "Murf backup", trace);
+  } catch {
+    trace.push({ provider: "murf", outcome: "unavailable", status: 0 });
+    return traced(json({ error: "Murf backup did not respond. Try again later." }, 503), trace);
+  }
 }
 
 export async function handle(request, env, fetcher = fetch) {
@@ -135,7 +165,7 @@ export async function handle(request, env, fetcher = fetch) {
     "Access-Control-Allow-Origin": origin, "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "X-App-Code, Content-Type",
-    "Access-Control-Expose-Headers": "X-Voice-Provider"
+    "Access-Control-Expose-Headers": "X-Voice-Provider, X-Voice-Route"
   };
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   let response;

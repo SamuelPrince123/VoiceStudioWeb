@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <header class="top"><div class="shell nav"><div class="brand"><span class="mark" aria-hidden="true">≋</span> Voice Studio</div><span class="pill"><i></i> Narration workspace</span></div></header>
+  <header class="top"><div class="shell nav"><div class="brand"><span class="mark" aria-hidden="true">≋</span> Voice Studio</div><a class="pill" href="./dashboard.html"><i></i> Provider dashboard</a></div></header>
   <main class="shell">
     <section class="hero"><div class="eyebrow">PERSONAL AUDIO STUDIO</div><h1>Your words, in your voice.</h1><p>Upload a recording of your own voice, add your script, and create a downloadable narration.</p><div class="wave" aria-hidden="true"></div></section>
     <details class="card settings" id="settings" open><summary><span>Connection settings</span><span class="hint">Saved automatically on this browser</span></summary>
@@ -16,6 +16,7 @@
       <label for="access">Access code</label><input id="access" type="password" autocomplete="off" placeholder="Your Worker access code">
       <button id="test" class="secondary" type="button">Test connection</button><p id="connection" role="status" class="status">Not connected yet.</p>
     </details>
+    <section class="card routing-banner"><div><div class="eyebrow">PROVIDER ROUTING</div><h2>Monitor your voice services</h2><p>See which model ran, why a switch happened, and which backup is ready.</p></div><a class="secondary download" href="./dashboard.html">Open dashboard →</a></section>
     <div class="grid">
       <section class="card"><div class="sectionhead"><span class="step">01</span><div><div class="eyebrow">VOICE</div><h2>Upload your recording</h2></div></div>
         <p>Use a clear recording of yourself speaking. Aim for 10–60 seconds with little background noise.</p>
@@ -31,6 +32,7 @@
     </div>
     <details class="card settings" id="backup"><summary><span>Optional backup voice service</span><span class="hint">Murf trial setup</span></summary>
       <p>Backup requires a separately configured Murf account and a voice created there. Check your trial limits and disable paid usage first. The voices may sound different.</p>
+      <p>Get a key from <a class="textlink" href="https://murf.ai/api" target="_blank" rel="noopener">Murf API</a>. In your <a class="textlink" href="https://vercel.com/samuelprince123s-projects/voicestudioweb-vercel-service/settings/environment-variables" target="_blank" rel="noopener">Vercel environment settings</a>, add MURF_API_KEY and set MURF_FREE_TRIAL_ONLY to true only after confirming paid usage is disabled. Redeploy, then upload your recording again to create the backup voice.</p>
       <label class="check"><input id="enableBackup" type="checkbox"> <span>Allow my script to be sent to Murf if Fish Audio is unavailable.</span></label>
       <label for="consentFile">Consent recording</label><p>Record yourself saying exactly “This is my own voice, and I consent to Murf using this recording to create an AI clone of my voice.”</p>
       <input id="consentFile" type="file" accept="audio/*,.wav,.mp3,.flac">

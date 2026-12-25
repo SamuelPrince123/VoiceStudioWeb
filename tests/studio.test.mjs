@@ -68,11 +68,24 @@ test("backup runs only after an eligible failure and explicit opt-in", async () 
   };
   const res = await handle(req("/api/generate", generation()), env, fetcher);
   assert.equal(res.headers.get("X-Voice-Provider"), "Murf backup");
+  const trace = JSON.parse(decodeURIComponent(res.headers.get("X-Voice-Route")));
+  assert.deepEqual(trace.map(x => x.outcome), ["rate_limit", "success"]);
   assert.equal(calls.length, 2);
   calls.length = 0;
   const off = await handle(req("/api/generate", generation(false)), env, fetcher);
   assert.equal(off.status, 502);
   assert.equal(calls.length, 1);
+});
+test("a saved cooldown routes directly to an opted-in backup", async () => {
+  const form = generation();
+  form.append("skipFish", "true");
+  const calls = [];
+  const res = await handle(req("/api/generate", form), env, async url => {
+    calls.push(url); return new Response("audio");
+  });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes("murf.ai"));
+  assert.equal(JSON.parse(decodeURIComponent(res.headers.get("X-Voice-Route")))[0].outcome, "cooldown");
 });
 test("invalid Fish credentials never trigger backup", async () => {
   let count = 0;
