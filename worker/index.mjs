@@ -5,7 +5,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 const backupReady = env => Boolean(env.MURF_API_KEY && env.MURF_FREE_TRIAL_ONLY === "true");
 const validVoice = id => /^cln_[A-Za-z0-9_-]{1,120}$/.test(id || "");
-const validRequest = id => /^req_[A-Za-z0-9_-]{1,120}$/.test(id || "");
+const validRequest = id => /^[A-Za-z0-9_-]{1,160}$/.test(id || "");
 const validFishVoice = id => /^[A-Za-z0-9_-]{8,80}$/.test(id || "");
 function traced(response, trace) {
   const headers = new Headers(response.headers);
@@ -68,9 +68,26 @@ async function route(request, env, fetcher) {
     if (!validFishVoice(result._id)) return json({ error: "Fish did not return a voice ID." }, 502);
     return json({ id: result._id, state: result.state });
   }
-  if (url.pathname === "/api/murf/status" && request.method === "GET") {
+  if (url.pathname === "/api/murf/voices" && request.method === "GET") {
     if (!backupReady(env)) return json({ error: "Backup is not configured." }, 503);
-    const id = url.searchParams.get("requestId");
+    const res = await fetcher("https://api.murf.ai/v1/speech/voices/cloned", {
+      headers: { "api-key": env.MURF_API_KEY }, signal: AbortSignal.timeout(30000)
+    });
+    if (!res.ok) return json({ error: "Could not list Murf voices (HTTP " + res.status + ")." }, 502);
+    const result = await res.json();
+    if (!Array.isArray(result)) return json({ error: "Unexpected Murf voice list." }, 502);
+    return json({ voices: result.filter(v => validVoice(v.voiceId)).map(v => ({
+      voiceId: v.voiceId, displayName: String(v.displayName || v.tag || "Murf voice").slice(0, 100),
+      createdAt: v.createdAt || ""
+    })) });
+  }
+  if (url.pathname === "/api/murf/status" && ["GET", "POST"].includes(request.method)) {
+    if (!backupReady(env)) return json({ error: "Backup is not configured." }, 503);
+    let id = url.searchParams.get("requestId");
+    if (request.method === "POST") {
+      try { id = String((await request.json()).requestId || ""); }
+      catch { return json({ error: "Invalid request ID." }, 400); }
+    }
     if (!validRequest(id)) return json({ error: "Invalid request ID." }, 400);
     const res = await fetcher("https://api.murf.ai/v1/speech/voice-clone-creation-status/" + id, {
       headers: { "api-key": env.MURF_API_KEY }, signal: AbortSignal.timeout(30000)

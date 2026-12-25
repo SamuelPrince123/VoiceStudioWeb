@@ -66,7 +66,7 @@ function connection() {
 }
 async function call(path, options = {}, section = 0) {
   const { base, code } = connection();
-  const response = await fetch(base + path, { ...options, headers: { "X-App-Code": code } });
+  const response = await fetch(base + path, { ...options, headers: { ...options.headers, "X-App-Code": code } });
   if (path === "/api/generate") recordRoute(response, section);
   if (!response.ok) {
     let detail = "";
@@ -149,34 +149,83 @@ async function ensureFishVoice() {
   throw new Error("Your Fish voice is still processing. Try generating again later.");
 }
 el("script").oninput = () => { el("count").textContent = el("script").value.length.toLocaleString() + " characters"; };
+const pendingMurfKey = "voice-studio-pending-murf-v1";
+function pendingMurf(value) {
+  try {
+    if (value === undefined) return localStorage.getItem(pendingMurfKey) || "";
+    if (value) localStorage.setItem(pendingMurfKey, value);
+    else localStorage.removeItem(pendingMurfKey);
+  } catch {}
+  return "";
+}
+el("findMurf").onclick = async () => {
+  const button = el("findMurf");
+  button.disabled = true;
+  el("murfPicker").hidden = true;
+  message("cloneStatus", "Looking for existing Murf voices…");
+  try {
+    const result = await (await call("/api/murf/voices")).json();
+    el("murfList").replaceChildren();
+    for (const voice of result.voices || []) {
+      const option = document.createElement("option");
+      option.value = voice.voiceId;
+      option.textContent = voice.displayName + (voice.createdAt ? " · " + new Date(voice.createdAt).toLocaleString() : "");
+      el("murfList").append(option);
+    }
+    if (!el("murfList").options.length) throw new Error("No completed voices found yet. Wait a few minutes and check again.");
+    el("murfPicker").hidden = false;
+    message("cloneStatus", "Choose the voice you just created, then select Use selected voice.");
+  } catch (e) { message("cloneStatus", e.message, "error"); }
+  finally { button.disabled = false; }
+};
+el("useMurf").onclick = () => {
+  const id = el("murfList").value;
+  if (!/^cln_[A-Za-z0-9_-]+$/.test(id)) return;
+  el("murfId").value = id;
+  persistBackup();
+  pendingMurf("");
+  el("murfPicker").hidden = true;
+  message("cloneStatus", "Murf voice selected and saved. Enable backup permission if it is not checked.", "good");
+};
 el("createClone").onclick = async () => {
   const button = el("createClone");
   button.disabled = true;
   try {
     connection();
-    if (!voiceBlob) throw new Error("Upload your voice recording first.");
+    if (!voiceBlob && !pendingMurf()) throw new Error("Upload your voice recording first.");
     if (!el("consent").checked || !el("enableBackup").checked) throw new Error("Check both voice consent and backup permission first.");
-    const file = el("consentFile").files[0];
-    if (!file) throw new Error("Choose a consent recording first.");
-    const consentAudio = await readRecording(file, 1, 20);
-    const form = new FormData();
-    form.append("audio", voiceBlob, "voice.wav");
-    form.append("consentAudio", consentAudio.blob, "consent.wav");
-    form.append("consent", "true");
-    message("cloneStatus", "Sending recordings to Murf…");
-    const created = await (await call("/api/murf/clone", { method: "POST", body: form })).json();
-    if (!created.requestId) throw new Error("Murf did not return a request ID.");
-    for (let i = 0; i < 60; i++) {
+    let requestId = pendingMurf();
+    if (!requestId) {
+      const file = el("consentFile").files[0];
+      if (!file) throw new Error("Choose a consent recording first.");
+      const consentAudio = await readRecording(file, 1, 20);
+      const form = new FormData();
+      form.append("audio", voiceBlob, "voice.wav");
+      form.append("consentAudio", consentAudio.blob, "consent.wav");
+      form.append("consent", "true");
+      message("cloneStatus", "Sending recordings to Murf…");
+      const created = await (await call("/api/murf/clone", { method: "POST", body: form })).json();
+      if (!created.requestId) throw new Error("Murf did not return a request ID.");
+      requestId = String(created.requestId);
+      pendingMurf(requestId);
+    }
+    for (let i = 0; i < 150; i++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
-      message("cloneStatus", "Waiting for Murf to create the voice · check " + (i + 1) + " of 60…");
-      const result = await (await call("/api/murf/status?requestId=" + encodeURIComponent(created.requestId))).json();
+      message("cloneStatus", "Waiting for Murf to create the voice · check " + (i + 1) + " of 150…");
+      const result = await (await call("/api/murf/status", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId })
+      })).json();
       if (result.status === "COMPLETED" && result.voiceId) {
         el("murfId").value = result.voiceId;
         persistBackup();
+        pendingMurf("");
         message("cloneStatus", "Backup voice is ready.", "good");
         return;
       }
-      if (result.status === "FAILED") throw new Error("Murf could not create the voice. Check your Murf account.");
+      if (result.status === "FAILED") {
+        pendingMurf("");
+        throw new Error("Murf could not create the voice. Check your Murf account.");
+      }
     }
     throw new Error("Murf is still processing. Check your Murf dashboard for the voice ID.");
   } catch (e) { message("cloneStatus", e.message, "error"); }

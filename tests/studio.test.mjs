@@ -128,3 +128,19 @@ test("saved voice generates without a recording or transcript", async () => {
   });
   assert.equal(res.headers.get("X-Voice-Provider"), "Fish Audio");
 });
+test("Murf status accepts UUID request IDs and lists completed voices", async () => {
+  const id = "341e6b7c-1865-4555-91ae-297efcb3181a";
+  const status = await handle(req("/api/murf/status?requestId=" + id), env, async url => {
+    assert.ok(url.endsWith("/" + id));
+    return Response.json({ status: "COMPLETED", voiceId: "cln_test" });
+  });
+  assert.equal(status.status, 200);
+  const post = new Request("https://worker.example/api/murf/status", {
+    method: "POST", headers: { Origin: env.ALLOWED_ORIGIN, "X-App-Code": env.APP_ACCESS_CODE, "Content-Type": "application/json" },
+    body: JSON.stringify({ requestId: id })
+  });
+  assert.equal((await handle(post, env, async () => Response.json({ status: "COMPLETED", voiceId: "cln_test" }))).status, 200);
+  const list = await handle(req("/api/murf/voices"), env, async () =>
+    Response.json([{ voiceId: "cln_test", displayName: "Voice Studio" }]));
+  assert.equal((await list.json()).voices[0].voiceId, "cln_test");
+});
