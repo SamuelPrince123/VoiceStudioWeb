@@ -158,6 +158,39 @@ function pendingMurf(value) {
   } catch {}
   return "";
 }
+function describeMurfAttempt(result) {
+  const hints = {
+    VOICE_SAMPLE_PROCESSING_FAILED: "Try a different clear recording of only your voice.",
+    VOICE_SAMPLE_RATE_TOO_LOW: "Use a recording at 24 kHz or higher.",
+    VOICE_SAMPLE_TOO_LONG: "Use a voice sample between 10 seconds and 2 minutes.",
+    VOICE_SAMPLE_UNUSABLE: "Use a clear 10-second or longer sample of only your voice.",
+    CLONE_LIMIT_REACHED: "Your Murf workspace has reached its clone limit. Check existing voices.",
+    CONSENT_NO_SPEECH: "Record the consent sentence clearly in a quiet room.",
+    CONSENT_PHRASE_MISMATCH: "Read the displayed consent sentence exactly, without adding or skipping words.",
+    CONSENT_VOICE_MISMATCH: "Record both clips with the same speaker, microphone and quiet room.",
+    INTERNAL_ERROR: "Murf reported an internal error. Try again later or contact Murf support."
+  };
+  if (result.status === "FAILED") {
+    const code = result.errorCode || "UNKNOWN";
+    return "Murf failed · " + code + ". " + (hints[code] || "Check your Murf account or contact support.");
+  }
+  return "Murf attempt status · " + (result.status || "Unknown") + ".";
+}
+el("checkMurf").onclick = async () => {
+  el("checkMurf").disabled = true;
+  message("cloneStatus", "Checking the latest Murf attempt…");
+  try {
+    const result = await (await call("/api/murf/last")).json();
+    message("cloneStatus", describeMurfAttempt(result), result.status === "FAILED" ? "error" : "");
+    if (result.status === "COMPLETED" && result.voiceId) {
+      el("murfId").value = result.voiceId;
+      persistBackup();
+      pendingMurf("");
+      message("cloneStatus", "Your completed Murf voice was saved. Enable backup permission if needed.", "good");
+    }
+  } catch (e) { message("cloneStatus", e.message, "error"); }
+  finally { el("checkMurf").disabled = false; }
+};
 el("findMurf").onclick = async () => {
   const button = el("findMurf");
   button.disabled = true;
@@ -224,7 +257,7 @@ el("createClone").onclick = async () => {
       }
       if (result.status === "FAILED") {
         pendingMurf("");
-        throw new Error("Murf could not create the voice. Check your Murf account.");
+        throw new Error(describeMurfAttempt(result));
       }
     }
     throw new Error("Murf is still processing. Check your Murf dashboard for the voice ID.");

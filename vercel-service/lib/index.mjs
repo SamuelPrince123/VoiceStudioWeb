@@ -7,6 +7,11 @@ const backupReady = env => Boolean(env.MURF_API_KEY && env.MURF_FREE_TRIAL_ONLY 
 const validVoice = id => /^cln_[A-Za-z0-9_-]{1,120}$/.test(id || "");
 const validRequest = id => /^[A-Za-z0-9_-]{1,160}$/.test(id || "");
 const validFishVoice = id => /^[A-Za-z0-9_-]{8,80}$/.test(id || "");
+function murfAttempt(value) {
+  const code = str => typeof str === "string" && /^[A-Z0-9_]{1,80}$/.test(str) ? str : "";
+  return { status: code(value.status), errorCode: code(value.errorCode),
+    voiceId: validVoice(value.voiceId) ? value.voiceId : null };
+}
 function traced(response, trace) {
   const headers = new Headers(response.headers);
   headers.set("X-Voice-Route", encodeURIComponent(JSON.stringify(trace)));
@@ -68,6 +73,18 @@ async function route(request, env, fetcher) {
     if (!validFishVoice(result._id)) return json({ error: "Fish did not return a voice ID." }, 502);
     return json({ id: result._id, state: result.state });
   }
+  if (url.pathname === "/api/murf/last" && request.method === "GET") {
+    if (!backupReady(env)) return json({ error: "Backup is not configured." }, 503);
+    const res = await fetcher("https://api.murf.ai/v1/speech/voices/statuses?limit=1", {
+      headers: { "api-key": env.MURF_API_KEY }, signal: AbortSignal.timeout(30000)
+    });
+    if (!res.ok) return json({ error: "Could not check Murf attempts (HTTP " + res.status + ")." }, 502);
+    const result = await res.json();
+    const list = Array.isArray(result) ? result : Object.values(result || {}).find(Array.isArray);
+    const attempt = list?.find(v => v && typeof v === "object" && v.status);
+    if (!attempt) return json({ error: "No recent Murf attempt details were returned." }, 404);
+    return json(murfAttempt(attempt));
+  }
   if (url.pathname === "/api/murf/voices" && request.method === "GET") {
     if (!backupReady(env)) return json({ error: "Backup is not configured." }, 503);
     const res = await fetcher("https://api.murf.ai/v1/speech/voices/cloned", {
@@ -94,7 +111,7 @@ async function route(request, env, fetcher) {
     });
     if (!res.ok) return json({ error: "Murf status check failed (HTTP " + res.status + ")." }, 502);
     const result = await res.json();
-    return json({ status: result.status, voiceId: result.voiceId || null });
+    return json(murfAttempt(result));
   }
   if (request.method !== "POST" || !["/api/generate", "/api/murf/clone"].includes(url.pathname))
     return json({ error: "Page not found." }, 404);

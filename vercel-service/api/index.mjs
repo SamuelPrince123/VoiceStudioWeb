@@ -5,7 +5,7 @@ export default {
     const url = new URL(request.url);
     const route = url.searchParams.get("route");
     if (route) {
-      if (!/^(status|generate|murf\/(clone|status|voices)|fish\/(clone|status))$/.test(route))
+      if (!/^(status|generate|murf\/(clone|status|voices|last)|fish\/(clone|status))$/.test(route))
         return Response.json({ error: "Page not found." }, { status: 404 });
       url.pathname = "/api/" + route;
       url.searchParams.delete("route");

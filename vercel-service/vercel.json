@@ -8,6 +8,7 @@
     { "source": "/api/fish/status", "destination": "/api/index?route=fish/status" },
     { "source": "/api/murf/clone", "destination": "/api/index?route=murf/clone" },
     { "source": "/api/murf/status", "destination": "/api/index?route=murf/status" },
-    { "source": "/api/murf/voices", "destination": "/api/index?route=murf/voices" }
+    { "source": "/api/murf/voices", "destination": "/api/index?route=murf/voices" },
+    { "source": "/api/murf/last", "destination": "/api/index?route=murf/last" }
   ]
 }

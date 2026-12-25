@@ -144,3 +144,11 @@ test("Murf status accepts UUID request IDs and lists completed voices", async ()
     Response.json([{ voiceId: "cln_test", displayName: "Voice Studio" }]));
   assert.equal((await list.json()).voices[0].voiceId, "cln_test");
 });
+test("Murf failures expose documented codes without raw provider data", async () => {
+  const res = await handle(req("/api/murf/status?requestId=abc123"), env, async () =>
+    Response.json({ status: "FAILED", errorCode: "CONSENT_VOICE_MISMATCH", privateField: "omit" }));
+  assert.deepEqual(await res.json(), { status: "FAILED", errorCode: "CONSENT_VOICE_MISMATCH", voiceId: null });
+  const last = await handle(req("/api/murf/last"), env, async () =>
+    Response.json([{ status: "FAILED", errorCode: "CONSENT_PHRASE_MISMATCH" }]));
+  assert.equal((await last.json()).errorCode, "CONSENT_PHRASE_MISMATCH");
+});
