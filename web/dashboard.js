@@ -1,6 +1,6 @@
 ﻿import { readRouting, readBackup, cooling, describe, resetCooldowns } from "./routing.js";
 const el = id => document.getElementById(id);
-const names = { fish: "Fish Audio", sixty: "60dB", gradium: "Gradium", giggy: "Giggy", murf: "Murf" };
+const names = { fish: "Fish Audio", sixty: "60dB", gradium: "Gradium", giggy: "Giggy", replicavox: "Replicavox", murf: "Murf" };
 let config = null;
 function badge(id, text, style) { el(id).textContent = text; el(id).className = "badge " + style; }
 function render() {
@@ -8,8 +8,8 @@ function render() {
   let sixty = {};
   try { sixty = JSON.parse(localStorage.getItem("voice-studio-sixty-v1") || "{}"); } catch {}
   const ready = { fish: Boolean(config?.fish), sixty: Boolean(config?.sixty && sixty.enabled && sixty.id),
-    gradium: Boolean(config?.gradium), giggy: Boolean(config?.giggy), murf: Boolean(config?.murf && backup.enabled && /^cln_[A-Za-z0-9_-]+$/.test(backup.id || "")) };
-  for (const p of ["fish", "sixty", "gradium", "giggy", "murf"]) {
+    gradium: Boolean(config?.gradium), giggy: Boolean(config?.giggy), replicavox: Boolean(config?.replicavox), murf: Boolean(config?.murf && backup.enabled && /^cln_[A-Za-z0-9_-]+$/.test(backup.id || "")) };
+  for (const p of ["fish", "sixty", "gradium", "giggy", "replicavox", "murf"]) {
     const latest = data.events.find(e => e.trace.some(x => x.provider === p && x.outcome !== "cooldown"));
     const item = latest?.trace.find(x => x.provider === p && x.outcome !== "cooldown");
     el(p + "Last").textContent = item ? "Last observed · " + describe(item.outcome) + " · " + new Date(latest.at).toLocaleString() : "No requests observed.";
@@ -18,9 +18,9 @@ function render() {
       el(p + "Last").textContent += " · retry after " + new Date(data.cooldowns[p].until).toLocaleTimeString();
     } else badge(p + "Badge", ready[p] ? "Configured" : "Not ready", ready[p] ? "ok" : "warn");
   }
-  const next = ["fish", "sixty", "gradium", "giggy", "murf"].filter(p => ready[p] && !cooling(p));
+  const next = ["fish", "sixty", "gradium", "giggy", "replicavox", "murf"].filter(p => ready[p] && !cooling(p));
   el("next").textContent = next.length ? next.map(p => names[p]).join(" → ") : "No service ready";
-  el("policy").textContent = "Fish is tried first. On eligible limits or temporary failures, 60dB is tried next, then Gradium, Giggy and Murf when configured. Provider balances are not checked here.";
+  el("policy").textContent = "Fish is tried first. On eligible limits or temporary failures, 60dB is tried next, then Gradium, Giggy, Replicavox and Murf when configured. Provider balances are not checked here.";
   el("history").replaceChildren();
   if (!data.events.length) {
     const li = document.createElement("li"); li.textContent = "No routing activity yet."; el("history").append(li);
