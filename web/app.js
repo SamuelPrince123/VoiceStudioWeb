@@ -88,14 +88,16 @@ async function call(path, options = {}, section = 0) {
   }
   return response;
 }
+let gradiumReady = false;
 el("test").onclick = async () => {
   el("test").disabled = true;
   message("connection", "Checking connection…");
   try {
     const data = await (await call("/api/status")).json();
     if (!data.fish) throw new Error("Service connected, but the Fish Audio key is missing.");
+    gradiumReady = Boolean(data.gradium);
     saveConnection();
-    message("connection", "Service connected. Fish key configured. " + (data.sixty ? "60dB configured. " : "60dB not configured. ") + (data.murf ? "Murf configured." : "Murf not configured."), "good");
+    message("connection", "Service connected. Fish key configured. " + (data.sixty ? "60dB configured. " : "60dB not configured. ") + (data.gradium ? "Gradium configured. " : "Gradium not configured. ") + (data.murf ? "Murf configured." : "Murf not configured."), "good");
     el("settings").open = false;
   } catch (e) { message("connection", e.message, "error"); }
   finally { el("test").disabled = false; }
@@ -330,7 +332,7 @@ el("generate").onclick = async () => {
     if (sixty && !/^[A-Za-z0-9_-]{1,160}$/.test(sixtyId)) throw new Error("Enter your 60dB cloned voice ID or turn its backup off.");
     const backup = /^cln_[A-Za-z0-9_-]+$/.test(el("murfId").value.trim());
     const murfId = el("murfId").value.trim();
-    if (!voiceBlob && !activeVoiceId && !backup && !sixty) throw new Error("Upload a valid voice recording first.");
+    if (!voiceBlob && !activeVoiceId && !backup && !sixty && !gradiumReady) throw new Error("Upload a valid voice recording first.");
     const chunks = splitScript(script);
     running = true; stopRequested = false;
     el("generate").disabled = true; el("stop").disabled = false;
@@ -352,17 +354,17 @@ el("generate").onclick = async () => {
         message("sampleStatus", "Sample saved in this browser.", "good");
       } catch { message("sampleStatus", "Could not save the sample on this device.", "error"); }
     }
-    if (!fishVoiceId && (backup || sixty) && cooling("fish")) {
+    if (!fishVoiceId && (backup || sixty || gradiumReady) && cooling("fish")) {
       backupOnly = true;
       fishCreateStatus = ({ clone_denied: 403, access_denied: 403, payment_limit: 402, rate_limit: 429, unavailable: 503 })[readRouting().cooldowns.fish.reason] ?? 503;
       log("Fish is in a retry pause. Trying the configured backup voice.");
-    } else if (!voiceBlob && !fishVoiceId && (backup || sixty)) {
+    } else if (!voiceBlob && !fishVoiceId && (backup || sixty || gradiumReady)) {
       backupOnly = true;
       log("Trying the configured backup because no Fish sample is selected.");
     } else if (!fishVoiceId) {
       log("Using the guided sample directly with Fish.");
     }
-    if (backupOnly && (!sixty || cooling("sixty")) && (!backup || cooling("murf"))) throw new Error("All configured backups are paused. Check the provider dashboard.");
+    if (backupOnly && (!sixty || cooling("sixty")) && (!backup || cooling("murf")) && (!gradiumReady || cooling("gradium"))) throw new Error("All configured backups are paused. Check the provider dashboard.");
     for (let i = 0; i < chunks.length; i++) {
       if (stopRequested) break;
       current = i + 1;
@@ -376,6 +378,8 @@ el("generate").onclick = async () => {
       form.append("text", chunks[i]);
       form.append("consent", "true");
       form.append("allowFallback", String(backup));
+      form.append("allowGradium", String(!cooling("gradium")));
+      if (cooling("gradium")) form.append("skipGradium", "true");
       form.append("allowSixty", String(sixty && !cooling("sixty")));
       if (sixty) form.append("sixtyVoiceId", sixtyId);
       if (cooling("sixty")) form.append("skipSixty", "true");
@@ -383,7 +387,7 @@ el("generate").onclick = async () => {
         form.append("backupOnly", "true");
         form.append("fishCreateStatus", String(fishCreateStatus));
       }
-      if (cooling("fish") && (!backup || cooling("murf")) && (!sixty || cooling("sixty")))
+      if (cooling("fish") && (!backup || cooling("murf")) && (!sixty || cooling("sixty")) && (!gradiumReady || cooling("gradium")))
         throw new Error("Voice services are in a retry pause. Open the provider dashboard for the next retry time.");
       if (cooling("fish")) form.set("skipFish", "true");
       if (backup) {

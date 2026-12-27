@@ -3,6 +3,7 @@ import { pack } from "./pack.mjs";
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
 });
+const GRADIUM_VOICE_ID = "PlREFhMPAM8Nf5CN";
 const sixtyReady = env => Boolean(env.SIXTYDB_API_KEY && env.SIXTYDB_FREE_ONLY === "true");
 const validSixty = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(id);
 const backupReady = env => Boolean(env.MURF_API_KEY && env.MURF_FREE_TRIAL_ONLY === "true");
@@ -38,7 +39,7 @@ function retrySeconds(response) {
 async function route(request, env, fetcher) {
   const url = new URL(request.url);
   if (url.pathname === "/api/status" && request.method === "GET")
-    return json({ fish: Boolean(env.FISH_API_KEY), sixty: sixtyReady(env), murf: backupReady(env) });
+    return json({ fish: Boolean(env.FISH_API_KEY), sixty: sixtyReady(env), gradium: Boolean(env.GRADIUM_API_KEY), murf: backupReady(env) });
   if (url.pathname === "/api/fish/status" && request.method === "GET") {
     if (!env.FISH_API_KEY) return json({ error: "Fish Audio is not configured." }, 503);
     const id = url.searchParams.get("id");
@@ -125,10 +126,11 @@ async function route(request, env, fetcher) {
   const audio = form.get("audio");
   const fishVoiceId = String(form.get("fishVoiceId") || "");
   const sixtyId = String(form.get("sixtyVoiceId") || "");
+  const allowGradium = form.get("allowGradium") === "true" && Boolean(env.GRADIUM_API_KEY);
   const allowSixty = form.get("allowSixty") === "true" && sixtyReady(env) && validSixty(sixtyId);
   const allowBackup = form.get("allowFallback") === "true" && backupReady(env) && validVoice(form.get("murfVoiceId"));
   const createStatus = Number(form.get("fishCreateStatus") || 0);
-  const backupOnly = (allowBackup || allowSixty) && form.get("backupOnly") === "true" &&
+  const backupOnly = (allowBackup || allowSixty || allowGradium) && form.get("backupOnly") === "true" &&
     [-1, 0, 402, 403, 429, 500, 502, 503, 504].includes(createStatus);
   if (fishVoiceId && !validFishVoice(fishVoiceId)) return json({ error: "Invalid saved voice ID." }, 400);
   if (!backupOnly && !fishVoiceId && (!audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 8 * 1024 * 1024))
@@ -160,7 +162,7 @@ async function route(request, env, fetcher) {
   if (backupOnly) {
     trace.push({ provider: "fish", outcome: createStatus === -1 ? "no_voice" : createStatus === 403 ? "clone_denied" : outcome(createStatus), status: Math.max(0, createStatus) });
     retryable = true;
-  } else if ((allowBackup || allowSixty) && form.get("skipFish") === "true") {
+  } else if ((allowBackup || allowSixty || allowGradium) && form.get("skipFish") === "true") {
     trace.push({ provider: "fish", outcome: "cooldown", status: 0 });
     retryable = true;
   } else try {
@@ -194,7 +196,24 @@ async function route(request, env, fetcher) {
       trace.push({ provider: "sixty", outcome: "unavailable", status: 0 });
     }
   }
+  if (retryable && allowGradium && form.get("skipGradium") !== "true") {
+    try {
+      const res = await fetcher("https://api.gradium.ai/api/speech/tts", {
+        method: "POST", headers: { "x-api-key": env.GRADIUM_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice_id: GRADIUM_VOICE_ID, output_format: "wav", only_audio: true }),
+        signal: AbortSignal.timeout(90000)
+      });
+      trace.push({ provider: "gradium", outcome: res.ok ? "success" : outcome(res.status), status: res.status, retryAfter: retrySeconds(res) });
+      if (res.ok) return audioResponse(res, "Gradium backup", trace);
+    } catch {
+      trace.push({ provider: "gradium", outcome: "unavailable", status: 0 });
+    }
+  }
   if (!allowBackup || !retryable) {
+    if (trace.some(t => t.provider === "gradium")) {
+      const last = trace[trace.length - 1];
+      return traced(json({ error: "Gradium could not generate audio" + (last.status ? " (HTTP " + last.status + ")" : "") + ". Check Gradium configuration and credits." }, 502), trace);
+    }
     if (trace.some(t => t.provider === "sixty")) {
       const last = trace[trace.length - 1];
       return traced(json({ error: "60dB could not generate audio" + (last.status ? " (HTTP " + last.status + ")" : "") + ". Check your 60dB voice ID and credits." }, 502), trace);
