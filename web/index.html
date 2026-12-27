@@ -42,6 +42,11 @@
       <input id="enableSixty" type="checkbox" hidden checked>
       <p id="sixtyStatus" role="status" class="status">60dB backup is off.</p>
     </details>
+    <details class="card settings" id="ttsSetup"><summary><span>TTS.ai voice setup</span><span class="hint">One-time setup</span></summary>
+      <p>Choose your own recording above. This sends the first 25 seconds to TTS.ai to save Samuel Voice. TTS.ai documents a one-time 500-character upload fee.</p>
+      <button id="saveTtsVoice" type="button" class="secondary">Save my voice to TTS.ai</button>
+      <p id="ttsStatus" class="status" role="status">Ready to save when your recording is selected.</p>
+    </details>
     <details class="card settings" id="backup"><summary><span>Optional backup voice service</span><span class="hint">Murf trial setup</span></summary>
       <p>Backup requires a separately configured Murf account and a voice created there. Check your trial limits and disable paid usage first. The voices may sound different.</p>
       <p>Get a key from <a class="textlink" href="https://murf.ai/api" target="_blank" rel="noopener">Murf API</a>. In your <a class="textlink" href="https://vercel.com/samuelprince123s-projects/voicestudioweb-vercel-service/settings/environment-variables" target="_blank" rel="noopener">Vercel environment settings</a>, add MURF_API_KEY and set MURF_FREE_TRIAL_ONLY to true only after confirming paid usage is disabled. Redeploy, then upload your recording again to create the backup voice.</p>

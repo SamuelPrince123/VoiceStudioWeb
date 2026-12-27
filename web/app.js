@@ -422,3 +422,24 @@ el("generate").onclick = async () => {
     running = false; el("generate").disabled = false; el("stop").disabled = true;
   }
 };
+
+el("saveTtsVoice").onclick = async () => {
+  const button = el("saveTtsVoice");
+  button.disabled = true;
+  try {
+    connection();
+    if (!voiceBlob) throw new Error("Choose your own voice recording above first.");
+    const samples = await decodeMono(await voiceBlob.arrayBuffer());
+    if (samples.length < 24000 * 5) throw new Error("Choose a recording at least 5 seconds long.");
+    const clip = wavFromSamples(samples.slice(0, 24000 * 25));
+    const form = new FormData();
+    form.append("audio", clip, "reference.wav");
+    form.append("consent", "true");
+    message("ttsStatus", "Sending your voice to TTS.ai…");
+    const result = await (await call("/api/ttsai/voice", { method: "POST", body: form })).json();
+    message("ttsStatus", "Voice saved. Your voice ID is " + result.id + ". Copy this ID for the next update.", "good");
+    button.disabled = true;
+    return;
+  } catch (e) { message("ttsStatus", e.message, "error"); }
+  button.disabled = false;
+};

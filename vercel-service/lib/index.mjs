@@ -44,6 +44,29 @@ async function route(request, env, fetcher) {
   const url = new URL(request.url);
   if (url.pathname === "/api/status" && request.method === "GET")
     return json({ fish: Boolean(env.FISH_API_KEY), sixty: sixtyReady(env), gradium: Boolean(env.GRADIUM_API_KEY), giggy: giggyReady(env), replicavox: replicaReady(env), murf: backupReady(env) });
+  if (url.pathname === "/api/ttsai/voice" && request.method === "POST") {
+    if (!env.TTSAI_API_KEY) return json({ error: "TTS.ai key is not configured. Redeploy after saving it." }, 503);
+    if (Number(request.headers.get("Content-Length") || 0) > 3 * 1024 * 1024)
+      return json({ error: "Voice clip is too large." }, 413);
+    let form;
+    try { form = await request.formData(); } catch { return json({ error: "Invalid upload." }, 400); }
+    const audio = form.get("audio");
+    if (form.get("consent") !== "true" || !audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 2 * 1024 * 1024)
+      return json({ error: "A voice clip and your consent are required." }, 400);
+    const upload = new FormData();
+    upload.append("file", audio, "reference.wav");
+    upload.append("name", "Samuel Voice");
+    upload.append("language", "en");
+    upload.append("consent_confirmed", "true");
+    const res = await fetcher("https://tts.ai/api/v1/user-voices/", {
+      method: "POST", headers: { Authorization: "Bearer " + env.TTSAI_API_KEY },
+      body: upload, signal: AbortSignal.timeout(60000)
+    });
+    if (!res.ok) return json({ error: "TTS.ai could not save the voice (HTTP " + res.status + "). Check your account or credits.", upstreamStatus: res.status }, 502);
+    const result = await res.json();
+    if (!/^uv_[A-Za-z0-9]+$/.test(result.public_id || "")) return json({ error: "TTS.ai did not return a saved voice ID." }, 502);
+    return json({ id: result.public_id });
+  }
   if (url.pathname === "/api/fish/status" && request.method === "GET") {
     if (!env.FISH_API_KEY) return json({ error: "Fish Audio is not configured." }, 503);
     const id = url.searchParams.get("id");
