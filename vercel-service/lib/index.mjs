@@ -3,6 +3,8 @@ import { pack } from "./pack.mjs";
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
 });
+const GIGGY_VOICE_ID = "07a95cb6-e99e-4e92-a8f0-aa29bad122d0";
+const giggyReady = env => Boolean(env.GIGGY_API_KEY && env.GIGGY_FREE_ONLY === "true");
 const GRADIUM_VOICE_ID = "PlREFhMPAM8Nf5CN";
 const sixtyReady = env => Boolean(env.SIXTYDB_API_KEY && env.SIXTYDB_FREE_ONLY === "true");
 const validSixty = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(id);
@@ -39,7 +41,7 @@ function retrySeconds(response) {
 async function route(request, env, fetcher) {
   const url = new URL(request.url);
   if (url.pathname === "/api/status" && request.method === "GET")
-    return json({ fish: Boolean(env.FISH_API_KEY), sixty: sixtyReady(env), gradium: Boolean(env.GRADIUM_API_KEY), murf: backupReady(env) });
+    return json({ fish: Boolean(env.FISH_API_KEY), sixty: sixtyReady(env), gradium: Boolean(env.GRADIUM_API_KEY), giggy: giggyReady(env), murf: backupReady(env) });
   if (url.pathname === "/api/fish/status" && request.method === "GET") {
     if (!env.FISH_API_KEY) return json({ error: "Fish Audio is not configured." }, 503);
     const id = url.searchParams.get("id");
@@ -126,11 +128,12 @@ async function route(request, env, fetcher) {
   const audio = form.get("audio");
   const fishVoiceId = String(form.get("fishVoiceId") || "");
   const sixtyId = String(form.get("sixtyVoiceId") || "");
+  const allowGiggy = form.get("allowGiggy") === "true" && giggyReady(env);
   const allowGradium = form.get("allowGradium") === "true" && Boolean(env.GRADIUM_API_KEY);
   const allowSixty = form.get("allowSixty") === "true" && sixtyReady(env) && validSixty(sixtyId);
   const allowBackup = form.get("allowFallback") === "true" && backupReady(env) && validVoice(form.get("murfVoiceId"));
   const createStatus = Number(form.get("fishCreateStatus") || 0);
-  const backupOnly = (allowBackup || allowSixty || allowGradium) && form.get("backupOnly") === "true" &&
+  const backupOnly = (allowBackup || allowSixty || allowGradium || allowGiggy) && form.get("backupOnly") === "true" &&
     [-1, 0, 402, 403, 429, 500, 502, 503, 504].includes(createStatus);
   if (fishVoiceId && !validFishVoice(fishVoiceId)) return json({ error: "Invalid saved voice ID." }, 400);
   if (!backupOnly && !fishVoiceId && (!audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 8 * 1024 * 1024))
@@ -162,7 +165,7 @@ async function route(request, env, fetcher) {
   if (backupOnly) {
     trace.push({ provider: "fish", outcome: createStatus === -1 ? "no_voice" : createStatus === 403 ? "clone_denied" : outcome(createStatus), status: Math.max(0, createStatus) });
     retryable = true;
-  } else if ((allowBackup || allowSixty || allowGradium) && form.get("skipFish") === "true") {
+  } else if ((allowBackup || allowSixty || allowGradium || allowGiggy) && form.get("skipFish") === "true") {
     trace.push({ provider: "fish", outcome: "cooldown", status: 0 });
     retryable = true;
   } else try {
@@ -209,7 +212,30 @@ async function route(request, env, fetcher) {
       trace.push({ provider: "gradium", outcome: "unavailable", status: 0 });
     }
   }
+  if (retryable && allowGiggy && form.get("skipGiggy") !== "true") {
+    try {
+      const res = await fetcher("https://api.giggy.ai/v1/text-to-speech", {
+        method: "POST", redirect: "manual",
+        headers: { "xi-api-key": env.GIGGY_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice_id: GIGGY_VOICE_ID, mode: "fast", output_format: "mp3_24000_160" }),
+        signal: AbortSignal.timeout(90000)
+      });
+      if (res.status === 303 && res.headers.get("Location")) {
+        const audio = await fetcher(res.headers.get("Location"), { signal: AbortSignal.timeout(30000) });
+        trace.push({ provider: "giggy", outcome: audio.ok ? "success" : "unavailable", status: audio.status });
+        if (audio.ok) return audioResponse(audio, "Giggy backup", trace, "audio/mpeg");
+      } else {
+        trace.push({ provider: "giggy", outcome: outcome(res.status), status: res.status, retryAfter: retrySeconds(res) });
+      }
+    } catch {
+      trace.push({ provider: "giggy", outcome: "unavailable", status: 0 });
+    }
+  }
   if (!allowBackup || !retryable) {
+    if (trace.some(t => t.provider === "giggy")) {
+      const last = trace[trace.length - 1];
+      return traced(json({ error: "Giggy could not generate audio" + (last.status ? " (HTTP " + last.status + ")" : "") + ". Check Giggy configuration and credits." }, 502), trace);
+    }
     if (trace.some(t => t.provider === "gradium")) {
       const last = trace[trace.length - 1];
       return traced(json({ error: "Gradium could not generate audio" + (last.status ? " (HTTP " + last.status + ")" : "") + ". Check Gradium configuration and credits." }, 502), trace);
