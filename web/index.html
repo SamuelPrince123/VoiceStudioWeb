@@ -3,71 +3,95 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c16">
   <title>Voice Studio · Narration workspace</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=aurora1">
 </head>
 <body>
-  <header class="top"><div class="shell nav"><div class="brand"><span class="mark" aria-hidden="true">≋</span> Voice Studio</div><a class="pill" href="./dashboard.html"><i></i> Provider dashboard</a></div></header>
-  <main class="shell">
-    <section class="hero"><div class="eyebrow">PERSONAL AUDIO STUDIO</div><h1>Your words, in your voice.</h1><p>Upload a recording of your own voice, add your script, and create a downloadable narration.</p><div class="wave" aria-hidden="true"></div></section>
-    <details class="card settings" id="settings" open><summary><span>Connection settings</span><span class="hint">Saved automatically on this browser</span></summary>
-      <p>Your Fish API key stays in Vercel. The service address is filled in. Enter your personal access code once to connect. This browser will save it after a successful test.</p>
-      <label for="endpoint">Service address</label><input id="endpoint" type="url" value="https://voicestudioweb-vercel-service.vercel.app" autocomplete="off">
-      <label for="access">Access code</label><input id="access" type="password" autocomplete="off" placeholder="Your Worker access code">
-      <button id="test" class="secondary" type="button">Test connection</button><p id="connection" role="status" class="status">Not connected yet.</p>
-    </details>
-    <section class="card routing-banner"><div><div class="eyebrow">PROVIDER ROUTING</div><h2>Monitor your voice services</h2><p>See which model ran, why a switch happened, and which backup is ready.</p></div><a class="secondary download" href="./dashboard.html">Open dashboard →</a></section>
-    <div class="grid">
-      <section class="card"><div class="sectionhead"><span class="step">01</span><div><div class="eyebrow">VOICE</div><h2>Prepare your voice sample</h2></div></div>
-        <p>Read the passage below naturally in a quiet room. Record here or upload a 10-60 second recording of this exact passage. The text is sent automatically.</p>
-        <div class="guided-passage" id="guidedText">Today I am recording a sample of my voice. I am speaking clearly at my normal pace. I will pause between sentences and keep my voice natural. This recording is only for creating narration in my own voice.</div>
-        <div class="actions"><button id="recordVoice" type="button">Record guided sample</button></div>
-        <p id="recordStatus" role="status" class="status">Microphone is off.</p>
-        <label class="drop" for="voice"><span class="upload" aria-hidden="true">↑</span><strong>Upload a guided recording</strong><span>WAV, MP3 or other browser-supported audio · up to 8 MB</span></label>
-        <input id="voice" type="file" accept="audio/*,.wav,.mp3,.flac" class="fileinput"><p id="voiceinfo" class="status" role="status">No recording selected.</p><audio id="preview" controls hidden></audio>
-        <input id="guidedMatch" type="checkbox" checked hidden>
-        <input id="saveSample" type="checkbox" checked hidden><p>Your sample is saved on this device when you generate. Use Forget saved sample to remove it.</p>
-        <button id="clearSample" type="button" class="secondary">Forget saved sample</button>
-        <p id="sampleStatus" role="status" class="status">Fish uses the sample directly for narration. No saved Fish voice is created.</p>
+  <div class="workspace">
+    <aside class="sidebar">
+      <a class="brand" href="./index.html" aria-label="Voice Studio home"><span class="brand-mark" aria-hidden="true">≋</span><span>Voice Studio<small>AUDIO WORKSPACE</small></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Workspace navigation">
+        <a class="active" href="./index.html" aria-current="page"><span class="nav-icon" aria-hidden="true">◈</span> Narration studio</a>
+        <a href="./dashboard.html"><span class="nav-icon" aria-hidden="true">▦</span> Provider dashboard</a>
+        <a href="#settings"><span class="nav-icon" aria-hidden="true">⚙</span> Connection settings</a>
+      </nav>
+      <div class="side-note"><span class="side-spark" aria-hidden="true">✦</span><strong>Personal studio</strong><p>Your narration workspace, with automatic provider routing.</p></div>
+    </aside>
+    <main class="main">
+      <div class="topline"><span>Workspace <b>/</b> Narration</span><a class="top-link" href="./dashboard.html">Provider dashboard <span aria-hidden="true">↗</span></a></div>
+      <section class="hero">
+        <div class="hero-copy"><div class="eyebrow"><span class="live-dot"></span> PERSONAL AUDIO STUDIO</div>
+          <h1>Your words, <span>in your voice.</span></h1>
+          <p>Turn your script into a personal narration. Add your voice, write your words, and let the studio do the rest.</p>
+        </div>
+        <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="orb-core"></div><div class="sound-wave" id="heroWave"><i style="--h:10px"></i><i style="--h:22px"></i><i style="--h:14px"></i><i style="--h:28px"></i><i style="--h:21px"></i><i style="--h:30px"></i><i style="--h:29px"></i><i style="--h:28px"></i><i style="--h:38px"></i><i style="--h:23px"></i><i style="--h:45px"></i><i style="--h:15px"></i><i style="--h:49px"></i><i style="--h:14px"></i><i style="--h:51px"></i><i style="--h:25px"></i><i style="--h:49px"></i><i style="--h:36px"></i><i style="--h:43px"></i><i style="--h:45px"></i><i style="--h:34px"></i><i style="--h:52px"></i><i style="--h:23px"></i><i style="--h:56px"></i><i style="--h:11px"></i><i style="--h:56px"></i><i style="--h:19px"></i><i style="--h:52px"></i><i style="--h:30px"></i><i style="--h:45px"></i><i style="--h:38px"></i><i style="--h:36px"></i><i style="--h:43px"></i><i style="--h:26px"></i><i style="--h:44px"></i><i style="--h:16px"></i><i style="--h:42px"></i><i style="--h:12px"></i><i style="--h:37px"></i><i style="--h:18px"></i><i style="--h:30px"></i><i style="--h:21px"></i><i style="--h:22px"></i><i style="--h:19px"></i><i style="--h:14px"></i></div></div>
       </section>
-      <section class="card"><div class="sectionhead"><span class="step">02</span><div><div class="eyebrow">SCRIPT</div><h2>Write your narration</h2></div></div>
-        <p>Paste the text you want spoken. Longer scripts are generated in sections automatically.</p>
-        <label for="script">Narration script</label><textarea id="script" rows="12" maxlength="30000" placeholder="Paste your script here…"></textarea><div id="count" class="counter">0 characters</div>
-        <input id="consent" type="checkbox" checked hidden><p>Generate narration sends your script and, when needed, your voice sample to the configured voice services in order. Use only your own voice and a sample that matches the passage above.</p>
-      </section>
-    </div>
-    <details class="card settings" id="sixtySetup"><summary><span>60dB backup voice</span><span class="hint">Second in line</span></summary>
-      <p>Samuel voice is built in. Voice Studio automatically tries it after Fish reaches a limit or becomes unavailable.</p>
-      <input id="sixtyId" type="hidden" value="e923c856-0697-4221-b76a-926d611ab77c">
-      <input id="enableSixty" type="checkbox" hidden checked>
-      <p id="sixtyStatus" role="status" class="status">60dB backup is off.</p>
-    </details>
-    <details class="card settings" id="ttsSetup"><summary><span>TTS.ai backup voice</span><span class="hint">Samuel Voice</span></summary>
-      <p>Your saved voice ID is built in. TTS.ai is tried automatically after Replicavox when configured.</p>
-    </details>
-    <details class="card settings" id="backup"><summary><span>Optional backup voice service</span><span class="hint">Murf trial setup</span></summary>
-      <p>Backup requires a separately configured Murf account and a voice created there. Check your trial limits and disable paid usage first. The voices may sound different.</p>
-      <p>Get a key from <a class="textlink" href="https://murf.ai/api" target="_blank" rel="noopener">Murf API</a>. In your <a class="textlink" href="https://vercel.com/samuelprince123s-projects/voicestudioweb-vercel-service/settings/environment-variables" target="_blank" rel="noopener">Vercel environment settings</a>, add MURF_API_KEY and set MURF_FREE_TRIAL_ONLY to true only after confirming paid usage is disabled. Redeploy, then upload your recording again to create the backup voice.</p>
-      <input id="enableBackup" type="checkbox" hidden><p>Murf is used automatically after 60dB when a valid clone ID and service are configured.</p>
-      <label for="consentFile">Consent recording</label><p>Record yourself saying exactly “This is my own voice, and I consent to Murf using this recording to create an AI clone of my voice.”</p>
-      <input id="consentFile" type="file" accept="audio/*,.wav,.mp3,.flac">
-      <button id="createClone" type="button" class="secondary">Create backup from my uploaded voice</button>
-      <button id="findMurf" type="button" class="secondary">Find existing Murf voices</button>
-      <button id="checkMurf" type="button" class="secondary">Check last Murf attempt</button>
-      <div id="murfPicker" hidden>
-        <label for="murfList">Choose your backup voice</label><select id="murfList"></select>
-        <button id="useMurf" type="button" class="secondary">Use selected voice</button>
+      <div class="section-title"><div><div class="eyebrow">CREATE</div><h2>Narration workspace</h2></div><span class="section-line"></span></div>
+      <div class="grid">
+        <section class="card">
+          <div class="sectionhead"><span class="step">01</span><div><div class="eyebrow">VOICE INPUT</div><h2>Prepare your voice</h2></div></div>
+          <p>Record the passage below or upload a 10–60 second recording of it.</p>
+          <div class="guided-passage" id="guidedText">Today I am recording a sample of my voice. I am speaking clearly at my normal pace. I will pause between sentences and keep my voice natural. This recording is only for creating narration in my own voice.</div>
+          <div class="actions"><button id="recordVoice" type="button">Record guided sample</button></div>
+          <p id="recordStatus" role="status" class="status">Microphone is off.</p>
+          <label class="drop" for="voice"><span class="upload" aria-hidden="true">↑</span><strong>Upload a guided recording</strong><span>WAV, MP3 or browser-supported audio · up to 8 MB</span></label>
+          <input id="voice" type="file" accept="audio/*,.wav,.mp3,.flac" class="fileinput">
+          <p id="voiceinfo" class="status" role="status">No recording selected.</p><audio id="preview" controls hidden></audio>
+          <input id="guidedMatch" type="checkbox" checked hidden><input id="saveSample" type="checkbox" checked hidden>
+          <p class="muted">Your sample is saved on this device when you generate.</p>
+          <button id="clearSample" type="button" class="secondary">Forget saved sample</button>
+          <p id="sampleStatus" role="status" class="status">Fish uses the sample directly for narration.</p>
+        </section>
+        <section class="card script-card">
+          <div class="sectionhead"><span class="step">02</span><div><div class="eyebrow">SCRIPT INPUT</div><h2>Write your narration</h2></div></div>
+          <p>Paste your script below. Longer scripts are generated in sections automatically.</p>
+          <label for="script">Narration script</label>
+          <textarea id="script" rows="14" maxlength="30000" placeholder="Paste your script here…"></textarea>
+          <div id="count" class="counter">0 characters</div>
+          <input id="consent" type="checkbox" checked hidden>
+          <p class="muted">Generate narration sends your script and, when needed, your voice sample to configured providers in order. Use only your own voice.</p>
+        </section>
       </div>
-      <label for="murfId">Existing Murf clone ID, if you already have one</label><input id="murfId" placeholder="cln_…" autocomplete="off">
-      <p id="cloneStatus" class="status" role="status">Murf is used automatically when configured.</p>
-    </details>
-    <section class="card result"><div class="sectionhead"><span class="step">03</span><div><div class="eyebrow">OUTPUT</div><h2>Generate audio</h2></div></div>
-      <div class="actions"><button id="generate" type="button">Generate narration</button><button id="stop" class="secondary" type="button" disabled>Stop after section</button></div>
-      <div class="track" role="progressbar" aria-label="Completed sections" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="bar"></div></div>
-      <div id="percent" class="counter">0% completed</div>
-      <p id="status" role="status" class="status">Ready when you are.</p><ol id="log" class="log" aria-label="Activity log"></ol>
-      <audio id="output" controls hidden></audio><a id="download" class="download" hidden download="narration.wav">Download narration</a>
-    </section>
-    <footer>Voice Studio · Your recordings are sent to the configured service only when you request generation or backup setup.</footer>
-  </main><script src="./app.js" type="module"></script>
-</body></html>
+      <section class="card result">
+        <div class="sectionhead"><span class="step">03</span><div><div class="eyebrow">AUDIO OUTPUT</div><h2>Generate audio</h2></div></div>
+        <div class="actions"><button id="generate" type="button">Generate narration</button><button id="stop" class="secondary" type="button" disabled>Stop after section</button></div>
+        <div class="track" role="progressbar" aria-label="Completed sections" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="bar"></div></div>
+        <div id="percent" class="counter">0% completed</div>
+        <p id="status" role="status" class="status">Ready when you are.</p><ol id="log" class="log" aria-label="Activity log"></ol>
+        <audio id="output" controls hidden></audio><a id="download" class="download" hidden download="narration.wav">Download narration</a>
+      </section>
+      <div class="section-title"><div><div class="eyebrow">CONFIGURATION</div><h2>Studio settings</h2></div><span class="section-line"></span></div>
+      <details class="card settings" id="settings" open><summary><span>Connection settings</span><span class="hint">Saved automatically on this browser</span></summary>
+        <p>Your Fish API key stays in Vercel. Enter your personal access code once to connect. This browser will save it after a successful test.</p>
+        <label for="endpoint">Service address</label><input id="endpoint" type="url" value="https://voicestudioweb-vercel-service.vercel.app" autocomplete="off">
+        <label for="access">Access code</label><input id="access" type="password" autocomplete="off" placeholder="Your service access code">
+        <button id="test" class="secondary" type="button">Test connection</button><p id="connection" role="status" class="status">Not connected yet.</p>
+      </details>
+      <details class="card settings" id="sixtySetup"><summary><span>60dB backup voice</span><span class="hint">Second in line</span></summary>
+        <p>Samuel voice is built in. Voice Studio automatically tries it after Fish reaches a limit or becomes unavailable.</p>
+        <input id="sixtyId" type="hidden" value="e923c856-0697-4221-b76a-926d611ab77c"><input id="enableSixty" type="checkbox" hidden checked>
+        <p id="sixtyStatus" role="status" class="status">60dB backup is off.</p>
+      </details>
+      <details class="card settings" id="ttsSetup"><summary><span>TTS.ai backup voice</span><span class="hint">Samuel Voice</span></summary>
+        <p>Your saved voice ID is built in. TTS.ai is tried automatically after Replicavox when configured.</p>
+      </details>
+      <details class="card settings" id="backup"><summary><span>Optional backup voice service</span><span class="hint">Murf trial setup</span></summary>
+        <p>Backup requires a separately configured Murf account and a voice created there. Check your trial limits and disable paid usage first. The voices may sound different.</p>
+        <p>Get a key from <a class="textlink" href="https://murf.ai/api" target="_blank" rel="noopener">Murf API</a>. In your <a class="textlink" href="https://vercel.com/samuelprince123s-projects/voicestudioweb-vercel-service/settings/environment-variables" target="_blank" rel="noopener">Vercel environment settings</a>, add MURF_API_KEY and set MURF_FREE_TRIAL_ONLY to true only after confirming paid usage is disabled.</p>
+        <input id="enableBackup" type="checkbox" hidden><p>Murf is used automatically when a valid clone ID and service are configured.</p>
+        <label for="consentFile">Consent recording</label><p>Record yourself saying exactly “This is my own voice, and I consent to Murf using this recording to create an AI clone of my voice.”</p>
+        <input id="consentFile" type="file" accept="audio/*,.wav,.mp3,.flac">
+        <div class="actions"><button id="createClone" type="button" class="secondary">Create backup from my uploaded voice</button>
+        <button id="findMurf" type="button" class="secondary">Find existing Murf voices</button><button id="checkMurf" type="button" class="secondary">Check last Murf attempt</button></div>
+        <div id="murfPicker" hidden><label for="murfList">Choose your backup voice</label><select id="murfList"></select><button id="useMurf" type="button" class="secondary">Use selected voice</button></div>
+        <label for="murfId">Existing Murf clone ID, if you already have one</label><input id="murfId" placeholder="cln_…" autocomplete="off">
+        <p id="cloneStatus" class="status" role="status">Murf is used automatically when configured.</p>
+      </details>
+      <footer>Voice Studio · Your recordings are sent to configured services when you request generation or backup setup.</footer>
+    </main>
+  </div>
+  <script src="./app.js" type="module"></script>
+</body>
+</html>

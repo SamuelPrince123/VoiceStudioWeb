@@ -1,13 +1,23 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Provider Dashboard · Voice Studio</title><link rel="stylesheet" href="./style.css">
-</head>
-<body>
-  <header class="top"><div class="shell nav"><div class="brand"><span class="mark" aria-hidden="true">≋</span> Voice Studio</div><a class="pill" href="./index.html">← Narration studio</a></div></header>
-  <main class="shell">
-    <section class="hero"><div class="eyebrow">PROVIDER ROUTING</div><h1>Service dashboard</h1><p>Track the voice models used in this browser and see what happens when a service reaches a limit.</p></section>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090c16"><title>Provider Dashboard · Voice Studio</title>
+<link rel="stylesheet" href="./style.css?v=aurora1"></head><body><div class="workspace">
+    <aside class="sidebar">
+      <a class="brand" href="./index.html" aria-label="Voice Studio home"><span class="brand-mark" aria-hidden="true">≋</span><span>Voice Studio<small>AUDIO WORKSPACE</small></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Workspace navigation">
+        <a href="./index.html"><span class="nav-icon" aria-hidden="true">◈</span> Narration studio</a>
+        <a class="active" href="./dashboard.html" aria-current="page"><span class="nav-icon" aria-hidden="true">▦</span> Provider dashboard</a>
+        <a href="#settings"><span class="nav-icon" aria-hidden="true">⚙</span> Connection settings</a>
+      </nav>
+      <div class="side-note"><span class="side-spark" aria-hidden="true">✦</span><strong>Personal studio</strong><p>Your narration workspace, with automatic provider routing.</p></div>
+    </aside>
+<main class="main">
+  <div class="topline"><span>Workspace <b>/</b> Provider dashboard</span><a class="top-link" href="./index.html">Narration studio ↗</a></div>
+  <section class="hero"><div class="hero-copy"><div class="eyebrow"><span class="live-dot"></span> PROVIDER ROUTING</div>
+  <h1>Service <span>dashboard.</span></h1><p>See your voice providers, their routing order, and the latest generation activity.</p></div>
+  <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="orb-core"></div><div class="sound-wave"><i style="--h:10px"></i><i style="--h:22px"></i><i style="--h:14px"></i><i style="--h:28px"></i><i style="--h:21px"></i><i style="--h:30px"></i><i style="--h:29px"></i><i style="--h:28px"></i><i style="--h:38px"></i><i style="--h:23px"></i><i style="--h:45px"></i><i style="--h:15px"></i><i style="--h:49px"></i><i style="--h:14px"></i><i style="--h:51px"></i><i style="--h:25px"></i><i style="--h:49px"></i><i style="--h:36px"></i><i style="--h:43px"></i><i style="--h:45px"></i><i style="--h:34px"></i><i style="--h:52px"></i><i style="--h:23px"></i><i style="--h:56px"></i><i style="--h:11px"></i><i style="--h:56px"></i><i style="--h:19px"></i><i style="--h:52px"></i><i style="--h:30px"></i><i style="--h:45px"></i><i style="--h:38px"></i><i style="--h:36px"></i><i style="--h:43px"></i><i style="--h:26px"></i><i style="--h:44px"></i><i style="--h:16px"></i><i style="--h:42px"></i><i style="--h:12px"></i><i style="--h:37px"></i><i style="--h:18px"></i><i style="--h:30px"></i><i style="--h:21px"></i><i style="--h:22px"></i><i style="--h:19px"></i><i style="--h:14px"></i></div></div></section>
+<div class="section-title"><div><div class="eyebrow">CONTROL CENTER</div><h2>Routing overview</h2></div><span class="section-line"></span></div>
     <section class="card"><div class="eyebrow">NEXT REQUEST</div><h2 id="next">Checking configuration…</h2><p id="policy">Fish Audio is the primary service. A configured Murf clone can take over on a limit or temporary outage.</p>
       <div class="dashboard-actions"><button id="refresh" type="button">Refresh status</button><button id="reset" class="secondary" type="button">Clear retry pauses</button><a class="textlink" href="./index.html#sixtySetup">Set up 60dB</a></div>
       <p id="connectionState" class="status" role="status"></p>
@@ -25,6 +35,6 @@
       <p>Statuses reflect this browser's last requests and saved configuration. Exact remaining credits are not available here. Check each provider's account page for billing and allowances.</p>
     </section>
     <section class="card"><div class="eyebrow">ACTIVITY</div><h2>Routing history</h2><p>Recent section attempts on this browser. Script text and recordings are not saved in this history.</p><ol id="history" class="history"></ol></section>
-    <footer>Switching voices can change the sound between sections. Backup requires a configured free-trial Murf clone.</footer>
-  </main><script type="module" src="./dashboard.js"></script>
-</body></html>
+
+<footer>Switching voices can change the sound between sections. Provider balances are not checked here.</footer>
+</main></div><script type="module" src="./dashboard.js"></script></body></html>
