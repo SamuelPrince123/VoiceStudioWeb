@@ -2,13 +2,41 @@
   "framework": null,
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/api/status", "destination": "/api/index?route=status" },
-    { "source": "/api/generate", "destination": "/api/index?route=generate" },
-    { "source": "/api/fish/clone", "destination": "/api/index?route=fish/clone" },
-    { "source": "/api/fish/status", "destination": "/api/index?route=fish/status" },
-    { "source": "/api/murf/clone", "destination": "/api/index?route=murf/clone" },
-    { "source": "/api/murf/status", "destination": "/api/index?route=murf/status" },
-    { "source": "/api/murf/voices", "destination": "/api/index?route=murf/voices" },
-    { "source": "/api/murf/last", "destination": "/api/index?route=murf/last" }
+    {
+      "source": "/api/status",
+      "destination": "/api/index?route=status"
+    },
+    {
+      "source": "/api/generate",
+      "destination": "/api/index?route=generate"
+    },
+    {
+      "source": "/api/fish/clone",
+      "destination": "/api/index?route=fish/clone"
+    },
+    {
+      "source": "/api/fish/status",
+      "destination": "/api/index?route=fish/status"
+    },
+    {
+      "source": "/api/murf/clone",
+      "destination": "/api/index?route=murf/clone"
+    },
+    {
+      "source": "/api/murf/status",
+      "destination": "/api/index?route=murf/status"
+    },
+    {
+      "source": "/api/murf/voices",
+      "destination": "/api/index?route=murf/voices"
+    },
+    {
+      "source": "/api/murf/last",
+      "destination": "/api/index?route=murf/last"
+    },
+    {
+      "source": "/api/ttsai/voice",
+      "destination": "/api/index?route=ttsai/voice"
+    }
   ]
 }
