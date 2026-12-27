@@ -3,6 +3,8 @@ import { pack } from "./pack.mjs";
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
 });
+const TTSAI_VOICE_ID = "uv_551c05e43027";
+const ttsReady = env => Boolean(env.TTSAI_API_KEY);
 const REPLICAVOX_VOICE_ID = "clone_fb62eb5f-c725-4b38-87ee-233ce007b323";
 const replicaReady = env => Boolean(env.REPLICAVOX_API_KEY && env.REPLICAVOX_FREE_ONLY === "true");
 const GIGGY_VOICE_ID = "07a95cb6-e99e-4e92-a8f0-aa29bad122d0";
@@ -43,7 +45,27 @@ function retrySeconds(response) {
 async function route(request, env, fetcher) {
   const url = new URL(request.url);
   if (url.pathname === "/api/status" && request.method === "GET")
-    return json({ fish: Boolean(env.FISH_API_KEY), sixty: sixtyReady(env), gradium: Boolean(env.GRADIUM_API_KEY), giggy: giggyReady(env), replicavox: replicaReady(env), murf: backupReady(env) });
+    return json({ fish: Boolean(env.FISH_API_KEY), sixty: sixtyReady(env), gradium: Boolean(env.GRADIUM_API_KEY), giggy: giggyReady(env), replicavox: replicaReady(env), ttsai: ttsReady(env), murf: backupReady(env) });
+  if (url.pathname === "/api/ttsai/result" && request.method === "GET") {
+    if (!ttsReady(env)) return json({ error: "TTS.ai is not configured." }, 503);
+    const id = url.searchParams.get("uuid") || "";
+    if (!/^[A-Za-z0-9_-]{8,100}$/.test(id)) return json({ error: "Invalid job ID." }, 400);
+    const result = await fetcher("https://api.tts.ai/v1/speech/results/?uuid=" + encodeURIComponent(id), {
+      headers: { Authorization: "Bearer " + env.TTSAI_API_KEY }, signal: AbortSignal.timeout(15000)
+    });
+    if (!result.ok) return json({ error: "TTS.ai result check failed (HTTP " + result.status + ")." }, 502);
+    const data = await result.json();
+    if (data.status === "failed") return json({ error: "TTS.ai generation failed." }, 502);
+    if (data.status !== "completed") return json({ status: "processing" }, 202);
+    let audioUrl;
+    try { audioUrl = new URL(data.result_url); } catch { return json({ error: "TTS.ai returned no audio URL." }, 502); }
+    if (audioUrl.protocol !== "https:" || !["tts.ai", "api.tts.ai"].includes(audioUrl.hostname))
+      return json({ error: "Unexpected TTS.ai audio location." }, 502);
+    const audio = await fetcher(audioUrl.href, { signal: AbortSignal.timeout(15000) });
+    if (!audio.ok) return json({ error: "TTS.ai audio download failed." }, 502);
+    return new Response(audio.body, { headers: { "Content-Type": audio.headers.get("Content-Type") || "audio/mpeg",
+      "X-Voice-Provider": "TTS.ai backup", "Cache-Control": "no-store" } });
+  }
   if (url.pathname === "/api/ttsai/voice" && request.method === "POST") {
     if (!env.TTSAI_API_KEY) return json({ error: "TTS.ai key is not configured. Redeploy after saving it." }, 503);
     if (Number(request.headers.get("Content-Length") || 0) > 3 * 1024 * 1024)
@@ -153,13 +175,14 @@ async function route(request, env, fetcher) {
   const audio = form.get("audio");
   const fishVoiceId = String(form.get("fishVoiceId") || "");
   const sixtyId = String(form.get("sixtyVoiceId") || "");
+  const allowTts = ttsReady(env) && form.get("skipTts") !== "true";
   const allowReplica = form.get("allowReplica") === "true" && replicaReady(env);
   const allowGiggy = form.get("allowGiggy") === "true" && giggyReady(env);
   const allowGradium = form.get("allowGradium") === "true" && Boolean(env.GRADIUM_API_KEY);
   const allowSixty = form.get("allowSixty") === "true" && sixtyReady(env) && validSixty(sixtyId);
   const allowBackup = form.get("allowFallback") === "true" && backupReady(env) && validVoice(form.get("murfVoiceId"));
   const createStatus = Number(form.get("fishCreateStatus") || 0);
-  const backupOnly = (allowBackup || allowSixty || allowGradium || allowGiggy || allowReplica) && form.get("backupOnly") === "true" &&
+  const backupOnly = (allowBackup || allowSixty || allowGradium || allowGiggy || allowReplica || allowTts) && form.get("backupOnly") === "true" &&
     [-1, 0, 402, 403, 429, 500, 502, 503, 504].includes(createStatus);
   if (fishVoiceId && !validFishVoice(fishVoiceId)) return json({ error: "Invalid saved voice ID." }, 400);
   if (!backupOnly && !fishVoiceId && (!audio || typeof audio.arrayBuffer !== "function" || audio.size < 44 || audio.size > 8 * 1024 * 1024))
@@ -191,7 +214,7 @@ async function route(request, env, fetcher) {
   if (backupOnly) {
     trace.push({ provider: "fish", outcome: createStatus === -1 ? "no_voice" : createStatus === 403 ? "clone_denied" : outcome(createStatus), status: Math.max(0, createStatus) });
     retryable = true;
-  } else if ((allowBackup || allowSixty || allowGradium || allowGiggy || allowReplica) && form.get("skipFish") === "true") {
+  } else if ((allowBackup || allowSixty || allowGradium || allowGiggy || allowReplica || allowTts) && form.get("skipFish") === "true") {
     trace.push({ provider: "fish", outcome: "cooldown", status: 0 });
     retryable = true;
   } else try {
@@ -271,7 +294,27 @@ async function route(request, env, fetcher) {
       trace.push({ provider: "replicavox", outcome: "unavailable", status: 0 });
     }
   }
+  if (retryable && allowTts) {
+    try {
+      const res = await fetcher("https://tts.ai/api/v1/tts/", {
+        method: "POST", headers: { Authorization: "Bearer " + env.TTSAI_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, user_voice_id: TTSAI_VOICE_ID, format: "mp3" }),
+        signal: AbortSignal.timeout(15000)
+      });
+      if (res.ok) {
+        const job = await res.json();
+        if (typeof job.uuid === "string" && /^[A-Za-z0-9_-]{8,100}$/.test(job.uuid)) {
+          trace.push({ provider: "ttsai", outcome: "pending", status: 202 });
+          return traced(json({ jobId: job.uuid }, 202), trace);
+        }
+        trace.push({ provider: "ttsai", outcome: "unavailable", status: 0 });
+      } else trace.push({ provider: "ttsai", outcome: outcome(res.status), status: res.status, retryAfter: retrySeconds(res) });
+    } catch { trace.push({ provider: "ttsai", outcome: "unavailable", status: 0 }); }
+  }
   if (!allowBackup || !retryable) {
+    if (trace.some(t => t.provider === "ttsai")) {
+      return traced(json({ error: "TTS.ai could not generate audio. Check its account and credits." }, 502), trace);
+    }
     if (trace.some(t => t.provider === "replicavox")) {
       const last = trace[trace.length - 1];
       return traced(json({ error: "Replicavox could not generate audio" + (last.status ? " (HTTP " + last.status + ")" : "") + ". Check Replicavox configuration and credits." }, 502), trace);

@@ -37,6 +37,10 @@
     {
       "source": "/api/ttsai/voice",
       "destination": "/api/index?route=ttsai/voice"
+    },
+    {
+      "source": "/api/ttsai/result",
+      "destination": "/api/index?route=ttsai/result"
     }
   ]
 }

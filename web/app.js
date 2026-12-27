@@ -78,7 +78,7 @@ function connection() {
 async function call(path, options = {}, section = 0) {
   const { base, code } = connection();
   const response = await fetch(base + path, { ...options, headers: { ...options.headers, "X-App-Code": code } });
-  if (path === "/api/generate") recordRoute(response, section);
+  if (path === "/api/generate" && response.status !== 202) recordRoute(response, section);
   if (!response.ok) {
     let data = {};
     try { data = await response.json(); } catch {}
@@ -88,7 +88,7 @@ async function call(path, options = {}, section = 0) {
   }
   return response;
 }
-let gradiumReady = false, giggyReady = false, replicaReady = false;
+let gradiumReady = false, giggyReady = false, replicaReady = false, ttsReady = false;
 el("test").onclick = async () => {
   el("test").disabled = true;
   message("connection", "Checking connection…");
@@ -98,6 +98,7 @@ el("test").onclick = async () => {
     gradiumReady = Boolean(data.gradium);
     giggyReady = Boolean(data.giggy);
     replicaReady = Boolean(data.replicavox);
+    ttsReady = Boolean(data.ttsai);
     saveConnection();
     message("connection", "Service connected. Fish key configured. " + (data.sixty ? "60dB configured. " : "60dB not configured. ") + (data.gradium ? "Gradium configured. " : "Gradium not configured. ") + (data.giggy ? "Giggy configured. " : "Giggy not configured. ") + (data.replicavox ? "Replicavox configured. " : "Replicavox not configured. ") + (data.murf ? "Murf configured." : "Murf not configured."), "good");
     el("settings").open = false;
@@ -334,8 +335,8 @@ el("generate").onclick = async () => {
     if (sixty && !/^[A-Za-z0-9_-]{1,160}$/.test(sixtyId)) throw new Error("Enter your 60dB cloned voice ID or turn its backup off.");
     const backup = /^cln_[A-Za-z0-9_-]+$/.test(el("murfId").value.trim());
     const murfId = el("murfId").value.trim();
-    if (!voiceBlob && !activeVoiceId && !backup && !sixty && !gradiumReady && !giggyReady && !replicaReady) throw new Error("Upload a valid voice recording first.");
-    const chunks = splitScript(script);
+    if (!voiceBlob && !activeVoiceId && !backup && !sixty && !gradiumReady && !giggyReady && !replicaReady && !ttsReady) throw new Error("Upload a valid voice recording first.");
+    const chunks = splitScript(script, 450);
     running = true; stopRequested = false;
     el("generate").disabled = true; el("stop").disabled = false;
     el("log").replaceChildren();
@@ -356,17 +357,17 @@ el("generate").onclick = async () => {
         message("sampleStatus", "Sample saved in this browser.", "good");
       } catch { message("sampleStatus", "Could not save the sample on this device.", "error"); }
     }
-    if (!fishVoiceId && (backup || sixty || gradiumReady || giggyReady || replicaReady) && cooling("fish")) {
+    if (!fishVoiceId && (backup || sixty || gradiumReady || giggyReady || replicaReady || ttsReady) && cooling("fish")) {
       backupOnly = true;
       fishCreateStatus = ({ clone_denied: 403, access_denied: 403, payment_limit: 402, rate_limit: 429, unavailable: 503 })[readRouting().cooldowns.fish.reason] ?? 503;
       log("Fish is in a retry pause. Trying the configured backup voice.");
-    } else if (!voiceBlob && !fishVoiceId && (backup || sixty || gradiumReady || giggyReady || replicaReady)) {
+    } else if (!voiceBlob && !fishVoiceId && (backup || sixty || gradiumReady || giggyReady || replicaReady || ttsReady)) {
       backupOnly = true;
       log("Trying the configured backup because no Fish sample is selected.");
     } else if (!fishVoiceId) {
       log("Using the guided sample directly with Fish.");
     }
-    if (backupOnly && (!sixty || cooling("sixty")) && (!backup || cooling("murf")) && (!gradiumReady || cooling("gradium")) && (!giggyReady || cooling("giggy")) && (!replicaReady || cooling("replicavox"))) throw new Error("All configured backups are paused. Check the provider dashboard.");
+    if (backupOnly && (!sixty || cooling("sixty")) && (!backup || cooling("murf")) && (!gradiumReady || cooling("gradium")) && (!giggyReady || cooling("giggy")) && (!replicaReady || cooling("replicavox")) && (!ttsReady || cooling("ttsai"))) throw new Error("All configured backups are paused. Check the provider dashboard.");
     for (let i = 0; i < chunks.length; i++) {
       if (stopRequested) break;
       current = i + 1;
@@ -382,6 +383,7 @@ el("generate").onclick = async () => {
       form.append("allowFallback", String(backup));
       form.append("allowGradium", String(!cooling("gradium")));
       form.append("allowGiggy", String(!cooling("giggy")));
+      if (cooling("ttsai")) form.append("skipTts", "true");
       form.append("allowReplica", String(!cooling("replicavox")));
       if (cooling("replicavox")) form.append("skipReplica", "true");
       if (cooling("giggy")) form.append("skipGiggy", "true");
@@ -393,7 +395,7 @@ el("generate").onclick = async () => {
         form.append("backupOnly", "true");
         form.append("fishCreateStatus", String(fishCreateStatus));
       }
-      if (cooling("fish") && (!backup || cooling("murf")) && (!sixty || cooling("sixty")) && (!gradiumReady || cooling("gradium")) && (!giggyReady || cooling("giggy")) && (!replicaReady || cooling("replicavox")))
+      if (cooling("fish") && (!backup || cooling("murf")) && (!sixty || cooling("sixty")) && (!gradiumReady || cooling("gradium")) && (!giggyReady || cooling("giggy")) && (!replicaReady || cooling("replicavox")) && (!ttsReady || cooling("ttsai")))
         throw new Error("Voice services are in a retry pause. Open the provider dashboard for the next retry time.");
       if (cooling("fish")) form.set("skipFish", "true");
       if (backup) {
@@ -404,7 +406,35 @@ el("generate").onclick = async () => {
         if (cooling("fish")) form.append("skipFish", "true");
         if (cooling("murf")) form.set("allowFallback", "false");
       }
-      const response = await call("/api/generate", { method: "POST", body: form }, i + 1);
+      let response = await call("/api/generate", { method: "POST", body: form }, i + 1);
+      if (response.status === 202) {
+        const routeHeader = response.headers.get("X-Voice-Route");
+        const { jobId } = await response.json();
+        let completed = false;
+        try {
+          for (let attempt = 0; attempt < 60; attempt++) {
+            message("status", "Waiting for TTS.ai · check " + (attempt + 1) + " of 60…");
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            response = await call("/api/ttsai/result?uuid=" + encodeURIComponent(jobId));
+            if (response.status !== 202) { completed = true; break; }
+          }
+        } catch { /* continue to the next configured backup */ }
+        if (completed) {
+          let trace = [];
+          try { trace = JSON.parse(decodeURIComponent(routeHeader)); } catch {}
+          trace = trace.map(t => t.provider === "ttsai" ? { ...t, outcome: "success", status: 200 } : t);
+          const headers = new Headers(response.headers);
+          headers.set("X-Voice-Route", encodeURIComponent(JSON.stringify(trace)));
+          response = new Response(response.body, { status: 200, headers });
+          recordRoute(response, i + 1);
+        } else {
+          log("TTS.ai did not finish. Trying the next backup.");
+          form.set("backupOnly", "true"); form.set("fishCreateStatus", "-1");
+          form.set("skipFish", "true"); form.set("skipSixty", "true"); form.set("skipGradium", "true");
+          form.set("skipGiggy", "true"); form.set("skipReplica", "true"); form.set("skipTts", "true");
+          response = await call("/api/generate", { method: "POST", body: form }, i + 1);
+        }
+      }
       const samples = await decodeMono(await response.arrayBuffer());
       parts.push(samples);
       progress(i + 1, chunks.length);
@@ -423,7 +453,7 @@ el("generate").onclick = async () => {
   }
 };
 
-el("saveTtsVoice").onclick = async () => {
+if (el("saveTtsVoice")) el("saveTtsVoice").onclick = async () => {
   const button = el("saveTtsVoice");
   button.disabled = true;
   try {
